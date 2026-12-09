@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chatferry</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #fffdf8; --ink: #1d2321; --muted: #5d6662; --line: #ddd8cc;
+    --accent: #0f6e5c; --accent-ink: #fff; --warn: #9a5b00; --bad: #a3242a; --ok: #1d7a3a;
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141716; --card: #1c201f; --ink: #e9ece9; --muted: #9aa49f; --line: #303634;
+            --accent: #3fb59b; --accent-ink: #0d1312; --warn: #e0a243; --bad: #ef6b6f; --ok: #59c47a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+  header h1 { font-size: 30px; margin: 0; letter-spacing: -0.02em; }
+  header p { color: var(--muted); margin: 6px 0 28px; }
+  .privacy { font-size: 13px; color: var(--muted); border-left: 3px solid var(--accent); padding: 4px 12px; margin-bottom: 28px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; margin-bottom: 14px; }
+  section h2 { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+  .num { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px;
+         border: 1.5px solid var(--line); color: var(--muted); flex: none; }
+  .done .num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  section p, section li { color: var(--muted); font-size: 14px; margin: 6px 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line);
+           background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=password], input[type=text] { font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 9px;
+           border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; flex: 1; }
+  label.check { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.ok { color: var(--ok); border-color: currentColor; }
+  .pill.warn { color: var(--warn); border-color: currentColor; }
+  #console { background: #0f1312; color: #cfe3dc; border-radius: 12px; padding: 14px 16px; font: 12px/1.5 ui-monospace, Menlo, monospace;
+             height: 220px; overflow: auto; white-space: pre-wrap; margin-top: 18px; }
+  #console .err { color: #ff8a8a; }
+  table.stats { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+  table.stats td { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  table.stats td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .warnbox { border: 1px solid var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-top: 10px; }
+  .warnbox strong { color: var(--warn); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>⛴ chatferry</h1>
+    <p>Carry your WhatsApp history from an Android phone to an iPhone over USB. Free and open source.</p>
+  </header>
+  <div class="privacy">Everything runs on this computer. Nothing is uploaded. Your 64-digit key is used once in memory and never saved.
+    Message text is never shown or logged.</div>
+
+  <section id="s1">
+    <h2><span class="num">1</span>Copy WhatsApp from the Android phone</h2>
+    <p>On the Android phone: WhatsApp → Settings → Chats → Chat backup → <b>Back up</b>. Turn on USB debugging and plug it in.</p>
+    <div class="row"><span id="android-status" class="pill">looking for phone…</span></div>
+    <div class="row">
+      <button id="pull" class="primary">Copy from phone</button>
+      <label class="check"><input type="checkbox" id="pull-media" checked> include photos &amp; videos</label>
+    </div>
+    <div class="row">
+      <input type="text" id="folder" placeholder="…or use a WhatsApp folder already on this computer">
+      <button id="use-folder">Use folder</button>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2><span class="num">2</span>Unlock the backup</h2>
+    <p>Type the 64-digit key from WhatsApp's end-to-end encrypted backup. It stays in this computer's memory for a moment and is never stored.</p>
+    <div class="row">
+      <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="64-digit key">
+      <button id="decrypt" class="primary">Decrypt</button>
+    </div>
+    <div id="summary"></div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="num">3</span>Back up the iPhone</h2>
+    <p>Sign in to WhatsApp on the iPhone with the same number first (skip any restore it offers). Plug it in, tap Trust, and enter the passcode when asked.
+       This backup is also your way back.</p>
+    <div class="row"><span id="iphone-status" class="pill">looking for iPhone…</span></div>
+    <div class="row"><button id="backup" class="primary">Back up iPhone</button></div>
+  </section>
+
+  <section id="s4">
+    <h2><span class="num">4</span>Convert</h2>
+    <p>Writes your Android chats into a <i>copy</i> of the iPhone backup, then checks it. The original backup is never changed.</p>
+    <div class="row">
+      <button id="convert" class="primary">Convert</button>
+      <label class="check"><input type="checkbox" id="convert-media"> carry photos &amp; videos (experimental)</label>
+    </div>
+    <div id="checks"></div>
+  </section>
+
+  <section id="s5">
+    <h2><span class="num">5</span>Restore onto the iPhone</h2>
+    <div class="warnbox"><strong>This replaces the iPhone's data with the converted backup.</strong>
+      Turn off Find My first (Settings → your name → Find My). Keep the phone plugged in and unlocked. Afterwards, open WhatsApp and verify your number again.</div>
+    <div class="row">
+      <input type="text" id="confirm" placeholder="type RESTORE">
+      <button id="restore" class="danger">Restore</button>
+    </div>
+  </section>
+
+  <div id="console"></div>
+  <footer><a href="https://github.com/abutlabs/chatferry">github.com/abutlabs/chatferry</a> · not affiliated with WhatsApp or Meta</footer>
+</main>
+<script>
+const token = location.hash.slice(1);
+const $ = id => document.getElementById(id);
+let st = null;
+
+async function api(path, body) {
+  const r = await fetch('/api/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {'X-Token': token, 'Content-Type': 'application/json'},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+async function act(name, body = {}) {
+  try { await api(name, body); refresh(); }
+  catch (e) { alert(e.message); }
+}
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+function table(obj) {
+  return '<table class="stats">' + Object.entries(obj).map(([k, v]) =>
+    `<tr><td>${esc(k.replaceAll('_', ' '))}</td><td>${esc(typeof v === 'number' ? v.toLocaleString() : v)}</td></tr>`).join('') + '</table>';
+}
+
+async function refresh() {
+  try { st = await api('state'); } catch (e) { $('console').textContent = 'Lost contact with chatferry: ' + e.message; return; }
+  const busy = st.job.running;
+  const a = st.android_devices.find(d => d.state === 'device');
+  $('android-status').textContent = !st.adb ? 'adb not installed' : a ? `connected: ${a.model || 'Android phone'}` :
+      st.android_devices.length ? 'phone found, allow USB debugging on it' : 'no Android phone connected';
+  $('android-status').className = 'pill ' + (a ? 'ok' : 'warn');
+  const i = st.iphones[0];
+  $('iphone-status').textContent = i ? `connected: iOS ${i.ios}` : 'no iPhone connected';
+  $('iphone-status').className = 'pill ' + (i ? 'ok' : 'warn');
+
+  $('s1').classList.toggle('done', st.pulled);
+  $('s2').classList.toggle('done', st.decrypted);
+  $('s3').classList.toggle('done', !!st.iphone_backup);
+  $('s4').classList.toggle('done', !!st.converted);
+
+  $('pull').disabled = busy || !a;
+  $('decrypt').disabled = busy || !st.pulled;
+  $('backup').disabled = busy || !i;
+  $('convert').disabled = busy || !st.decrypted || !st.iphone_backup;
+  $('restore').disabled = busy || !st.converted || !i;
+
+  const r = st.job.result;
+  if (r && st.job.name === 'Decrypt' || r && st.job.name === 'Inspect') {
+    $('summary').innerHTML = table({chats: r.chats, groups: r.groups, messages: r.messages, 'with media file': r.media_with_path});
+  }
+  if (r && st.job.name === 'Convert') {
+    $('checks').innerHTML = table(r.stats) + table(Object.fromEntries(r.checks.map(c => [c.name, c.ok ? '✓' : '✗ ' + c.detail])));
+  }
+  const c = $('console');
+  const atBottom = c.scrollTop + c.clientHeight >= c.scrollHeight - 10;
+  c.innerHTML = (st.job.name ? `<b>${esc(st.job.name)}${busy ? ' — running' : ''}</b>\n` : 'Ready.\n') +
+    st.job.log.map(l => l.includes('ERROR') ? `<span class="err">${esc(l)}</span>` : esc(l)).join('\n');
+  if (atBottom) c.scrollTop = c.scrollHeight;
+}
+
+$('pull').onclick = () => act('pull', {media: $('pull-media').checked});
+$('use-folder').onclick = () => act('use_folder', {path: $('folder').value});
+$('decrypt').onclick = () => { const k = $('key').value; $('key').value = ''; act('decrypt', {key: k}); };
+$('backup').onclick = () => act('backup');
+$('convert').onclick = () => act('convert', {media: $('convert-media').checked});
+$('restore').onclick = () => { if (confirm('Restore the converted backup onto the iPhone now?')) act('restore', {confirm: $('confirm').value}); };
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+"""Merge neutral-model chats into WhatsApp-for-iOS's ``ChatStorage.sqlite`` (a Core Data store).
+
+Rules (learned from earlier open-source work, see README "Prior art"):
+* Only columns the installed WhatsApp version actually has are written (PRAGMA table_info).
+* New primary keys come from Z_PRIMARYKEY.Z_MAX, which is advanced afterwards.
+* Undocumented flag columns copy the most common value WhatsApp itself wrote on this phone,
+  per direction; documented fallbacks are used when the phone has no messages yet.
+* A message whose stanza id already exists in the chat is skipped: re-running is safe.
+* Per chat, ZSORT is renumbered by date and the chat-list fields are refreshed.
+Never logs message text.
+"""
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from collections import Counter
+from pathlib import Path
+
+from . import model as M
+
+APPLE_EPOCH = 978307200  # 2001-01-01 in Unix seconds
+
+IOS_TYPE = {M.TEXT: 0, M.IMAGE: 1, M.VIDEO: 2, M.VOICE: 3, M.AUDIO: 3, M.CONTACT: 4,
+            M.LOCATION: 5, M.DOCUMENT: 8, M.GIF: 11, M.STICKER: 15}
+PLACEHOLDER = {M.IMAGE: "📷 Photo", M.VIDEO: "🎥 Video", M.VOICE: "🎤 Voice message",
+               M.AUDIO: "🎵 Audio", M.DOCUMENT: "📄 Document", M.GIF: "GIF", M.STICKER: "Sticker",
+               M.CONTACT: "👤 Contact", M.LOCATION: "📍 Location"}
+
+# Fallbacks observed on WhatsApp iOS in 2026 (used only if the phone has no own rows to copy).
+FALLBACK_MSG = {
+    False: {"ZMESSAGESTATUS": 8, "ZFLAGS": 16777216, "ZDATAITEMVERSION": 3},
+    True: {"ZMESSAGESTATUS": 8, "ZFLAGS": 16777280, "ZDATAITEMVERSION": 3},
+}
+COPY_MSG_COLS = ("ZMESSAGESTATUS", "ZFLAGS", "ZDATAITEMVERSION", "ZSPOTLIGHTSTATUS",
+                 "ZGROUPEVENTTYPE", "ZFILTEREDRECIPIENTCOUNT", "ZDOCID")
+COPY_MSG_COLS = tuple(c for c in COPY_MSG_COLS if c != "ZDOCID")
+
+
+def apple_time(ms: int) -> float:
+    return ms / 1000.0 - APPLE_EPOCH
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.con = sqlite3.connect(self.path)
+        self.con.row_factory = sqlite3.Row
+        self.cols = {t: {r[1] for r in self.con.execute(f"PRAGMA table_info({t})")}
+                     for t in ("ZWACHATSESSION", "ZWAMESSAGE", "ZWAGROUPINFO", "ZWAGROUPMEMBER", "ZWAMEDIAITEM")}
+        missing = [t for t, c in self.cols.items() if not c and t in ("ZWACHATSESSION", "ZWAMESSAGE")]
+        if missing:
+            raise RuntimeError(f"not a WhatsApp ChatStorage database (missing {missing})")
+        self.ent = {r["Z_NAME"]: (r["Z_ENT"], r["Z_MAX"]) for r in self.con.execute(
+            "SELECT Z_ENT, Z_NAME, Z_MAX FROM Z_PRIMARYKEY")}
+        self.max = {}
+        for name, table in (("WAChatSession", "ZWACHATSESSION"), ("WAMessage", "ZWAMESSAGE"),
+                            ("WAGroupInfo", "ZWAGROUPINFO"), ("WAGroupMember", "ZWAGROUPMEMBER"),
+                            ("WAMediaItem", "ZWAMEDIAITEM")):
+            if name in self.ent and self.cols[table]:
+                hi = self.con.execute(f"SELECT coalesce(max(Z_PK),0) FROM {table}").fetchone()[0]
+                self.max[name] = max(self.ent[name][1] or 0, hi)
+        self.msg_defaults = self._learn_msg_defaults()
+        self.session_defaults = self._learn_session_defaults()
+
+    # ---------- learning from rows WhatsApp wrote itself ----------
+    def _mode(self, sql, args=()):
+        row = self.con.execute(sql, args).fetchone()
+        return row[0] if row else None
+
+    def _learn_msg_defaults(self):
+        out = {}
+        for mine in (False, True):
+            d = dict(FALLBACK_MSG[mine])
+            for col in COPY_MSG_COLS:
+                if col not in self.cols["ZWAMESSAGE"]:
+                    continue
+                v = self._mode(f"SELECT {col} FROM ZWAMESSAGE WHERE ZISFROMME=? AND ZMESSAGETYPE=0 "
+                               f"GROUP BY {col} ORDER BY count(*) DESC LIMIT 1", (int(mine),))
+                if v is not None:
+                    d[col] = v
+            out[mine] = d
+        return out
+
+    def _learn_session_defaults(self):
+        d = {}
+        for kind in (0, 1):
+            v = {}
+            for col in ("ZFLAGS", "ZSPOTLIGHTSTATUS", "ZCONTACTABID"):
+                if col in self.cols["ZWACHATSESSION"]:
+                    x = self._mode(f"SELECT {col} FROM ZWACHATSESSION WHERE ZSESSIONTYPE=? GROUP BY {col} "
+                                   f"ORDER BY count(*) DESC LIMIT 1", (kind,))
+                    if x is not None and col != "ZCONTACTABID":
+                        v[col] = x
+            v.setdefault("ZFLAGS", 256)
+            d[kind] = v
+        return d
+
+    # ---------- low-level insert ----------
+    def _insert(self, table, entity, values: dict) -> int:
+        self.max[entity] = self.max.get(entity, 0) + 1
+        pk = self.max[entity]
+        values = {"Z_PK": pk, "Z_ENT": self.ent[entity][0], "Z_OPT": 1, **values}
+        values = {k: v for k, v in values.items() if k in self.cols[table]}
+        cols = ", ".join(values)
+        self.con.execute(f"INSERT INTO {table} ({cols}) VALUES ({', '.join('?' * len(values))})",
+                         list(values.values()))
+        return pk
+
+    def _set(self, table, pk, values: dict):
+        values = {k: v for k, v in values.items() if k in self.cols[table]}
+        if values:
+            self.con.execute(f"UPDATE {table} SET {', '.join(k + '=?' for k in values)}, Z_OPT=Z_OPT+1 "
+                             f"WHERE Z_PK=?", [*values.values(), pk])
+
+    # ---------- chats ----------
+    def session_for(self, chat: M.Chat) -> tuple[int, bool]:
+        row = self.con.execute("SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID=?", (chat.jid,)).fetchone()
+        if row:
+            return row[0], False
+        kind = 1 if chat.is_group else 0
+        first = chat.messages[0].timestamp_ms if chat.messages else None
+        name = chat.subject if chat.is_group else None
+        if not name:
+            name = "+" + chat.jid.split("@")[0] if chat.jid.endswith("@s.whatsapp.net") else chat.jid.split("@")[0]
+        pk = self._insert("ZWACHATSESSION", "WAChatSession", {
+            "ZCONTACTJID": chat.jid, "ZPARTNERNAME": name, "ZSESSIONTYPE": kind,
+            "ZARCHIVED": int(chat.archived), "ZHIDDEN": 0, "ZUNREADCOUNT": 0, "ZREMOVED": 0,
+            "ZMESSAGECOUNTER": 0, **self.session_defaults[kind],
+        })
+        if chat.is_group and self.cols["ZWAGROUPINFO"]:
+            gi = self._insert("ZWAGROUPINFO", "WAGroupInfo", {
+                "ZCHATSESSION": pk,
+                "ZCREATIONDATE": apple_time(chat.created_ms or first) if (chat.created_ms or first) else None,
+            })
+            self._set("ZWACHATSESSION", pk, {"ZGROUPINFO": gi})
+        return pk, True
+
+    def member_for(self, session_pk: int, jid: str, active: bool, admin: bool = False) -> int:
+        row = self.con.execute("SELECT Z_PK FROM ZWAGROUPMEMBER WHERE ZCHATSESSION=? AND ZMEMBERJID=?",
+                               (session_pk, jid)).fetchone()
+        if row:
+            return row[0]
+        return self._insert("ZWAGROUPMEMBER", "WAGroupMember", {
+            "ZCHATSESSION": session_pk, "ZMEMBERJID": jid, "ZISACTIVE": int(active), "ZISADMIN": int(admin)})
+
+    # ---------- messages ----------
+    def add_chat(self, chat: M.Chat, me_jid: str | None, media_writer=None) -> Counter:
+        stats = Counter()
+        spk, created = self.session_for(chat)
+        stats["chats_created" if created else "chats_merged"] += 1
+        existing = {r[0] for r in self.con.execute(
+            "SELECT ZSTANZAID FROM ZWAMESSAGE WHERE ZCHATSESSION=? AND ZSTANZAID IS NOT NULL", (spk,))}
+        members = {}
+        if chat.is_group:
+            for jid, admin in chat.participants:
+                members[jid] = self.member_for(spk, jid, True, admin)
+        for m in chat.messages:
+            if m.key_id in existing:
+                stats["already_present"] += 1
+                continue
+            existing.add(m.key_id)
+            gm = None
+            if chat.is_group and not m.from_me and m.sender_jid:
+                gm = members.get(m.sender_jid)
+                if gm is None:
+                    gm = members[m.sender_jid] = self.member_for(spk, m.sender_jid, False)
+            when = apple_time(m.timestamp_ms)
+            text, mtype, media_values = m.text, 0, None
+            if m.kind != M.TEXT:
+                media_values = media_writer(chat, m) if media_writer else None
+                if media_values is not None:
+                    mtype = IOS_TYPE[m.kind]
+                else:
+                    label = PLACEHOLDER.get(m.kind, m.kind)
+                    if m.kind == M.DOCUMENT and m.media and m.media.name:
+                        label += f": {m.media.name}"
+                    if m.kind == M.LOCATION and m.media and m.media.latitude is not None:
+                        label += f" https://maps.apple.com/?ll={m.media.latitude},{m.media.longitude}"
+                    text = f"{label}\n{m.text}" if m.text else label
+                    stats["media_as_placeholder"] += 1
+            values = {
+                **self.msg_defaults[m.from_me],
+                "ZCHATSESSION": spk, "ZGROUPMEMBER": gm, "ZISFROMME": int(m.from_me),
+                "ZMESSAGEDATE": when, "ZSENTDATE": when, "ZMESSAGETYPE": mtype, "ZSTANZAID": m.key_id,
+                "ZTEXT": text if mtype in (0,) else (m.text or None),
+                "ZFROMJID": None if m.from_me else chat.jid, "ZTOJID": chat.jid if m.from_me else None,
+                "ZSTARRED": int(m.starred), "ZSORT": 0,
+            }
+            mpk = self._insert("ZWAMESSAGE", "WAMessage", values)
+            if media_values is not None:
+                ipk = self._insert("ZWAMEDIAITEM", "WAMediaItem", {"ZMESSAGE": mpk, **media_values})
+                self._set("ZWAMESSAGE", mpk, {"ZMEDIAITEM": ipk})
+                stats["media_attached"] += 1
+            stats["messages_added"] += 1
+        self._refresh_session(spk)
+        return stats
+
+    def _refresh_session(self, spk: int):
+        rows = self.con.execute("SELECT Z_PK FROM ZWAMESSAGE WHERE ZCHATSESSION=? "
+                                "ORDER BY ZMESSAGEDATE, Z_PK", (spk,)).fetchall()
+        for i, (pk,) in enumerate(rows, 1):
+            self.con.execute("UPDATE ZWAMESSAGE SET ZSORT=? WHERE Z_PK=?", (i, pk))
+        if not rows:
+            return
+        last = self.con.execute("SELECT Z_PK, ZMESSAGEDATE, ZTEXT, ZMESSAGETYPE FROM ZWAMESSAGE WHERE Z_PK=?",
+                                (rows[-1][0],)).fetchone()
+        self._set("ZWACHATSESSION", spk, {
+            "ZLASTMESSAGE": last["Z_PK"], "ZLASTMESSAGEDATE": last["ZMESSAGEDATE"],
+            "ZLASTMESSAGETEXT": (last["ZTEXT"] or "")[:200] if last["ZMESSAGETYPE"] == 0 else None,
+            "ZMESSAGECOUNTER": len(rows),
+        })
+
+    def finish(self):
+        for name, value in self.max.items():
+            self.con.execute("UPDATE Z_PRIMARYKEY SET Z_MAX=? WHERE Z_NAME=? AND coalesce(Z_MAX,0) < ?",
+                             (value, name, value))
+        self.con.commit()
+        mode = self.con.execute("PRAGMA journal_mode").fetchone()[0]
+        if mode == "wal":
+            self.con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        self.con.close()
+
+
+def media_rel_path(chat_jid: str, ext: str) -> str:
+    u = str(uuid.uuid4()).upper()
+    return f"Media/{chat_jid}/{u[0]}/{u[1]}/{u}.{ext}"

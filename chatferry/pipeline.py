@@ -1,0 +1,67 @@
+"""End-to-end conversion on copies. The original iPhone backup is never modified."""
+from __future__ import annotations
+
+import shutil
+import tempfile
+from collections import Counter
+from pathlib import Path
+from typing import Callable
+
+from . import android, chatstorage, iosbackup, verify
+from .media import MediaWriter
+
+Log = Callable[[str], None]
+
+
+def convert(msgstore: Path, src_backup: Path, out_root: Path, whatsapp_root: Path | None = None,
+            with_media: bool = False, log: Log = print) -> dict:
+    log("Reading the Android database…")
+    exp = android.read(msgstore)
+    log(f"  {len(exp.chats)} chats, {exp.message_count} messages can be imported")
+
+    src = Path(src_backup)
+    udid = src.name
+    out_root = Path(out_root)
+    dst = out_root / udid
+    log("Copying the iPhone backup (hard links, so this is quick and small)…")
+    iosbackup.clone(src, dst)
+    try:
+        b = iosbackup.Backup(dst, writable=True)
+        if not b.exists(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite"):
+            raise iosbackup.BackupError("WhatsApp's database is not in this backup. Install WhatsApp on the "
+                                        "iPhone, sign in with the same number, then back up again.")
+        work = Path(tempfile.mkdtemp(prefix="chatferry-"))
+        store_path = work / "ChatStorage.sqlite"
+        b.extract(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
+        for side in ("-wal", "-shm"):
+            if b.exists(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side):
+                b.extract(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side, Path(str(store_path) + side))
+        store = chatstorage.Store(store_path)
+        mw = MediaWriter(b, whatsapp_root) if (with_media and whatsapp_root) else None
+        stats = Counter()
+        for i, chat in enumerate(exp.chats, 1):
+            stats.update(store.add_chat(chat, exp.me_jid, mw))
+            if i % 50 == 0 or i == len(exp.chats):
+                log(f"  chats {i}/{len(exp.chats)}, messages added so far {stats['messages_added']}")
+        store.finish()
+        log("Writing the new database into the backup copy…")
+        b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
+        empty = work / "empty"
+        empty.write_bytes(b"")
+        for side in ("-wal", "-shm"):
+            if b.exists(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side):
+                b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side, empty)
+        b.commit()
+        log("Verifying the result independently…")
+        checks = verify.check(dst)
+        report = {"stats": dict(stats), "skipped": exp.skipped,
+                  "media_files": (mw.added_files if mw else 0), "media_missing": (mw.missing if mw else 0),
+                  "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks],
+                  "backup": str(dst)}
+        if not all(o for _, o, _ in checks):
+            raise RuntimeError("verification failed: " + "; ".join(n for n, o, _ in checks if not o))
+        shutil.rmtree(work, ignore_errors=True)
+        return report
+    except Exception:
+        shutil.rmtree(dst, ignore_errors=True)
+        raise

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chatferry"
+version = "0.1.0"
+description = "Carry WhatsApp chat history from Android to iPhone over USB. Free, local, open source."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = ["cryptography>=42", "pymobiledevice3>=4"]
+
+[project.optional-dependencies]
+dev = ["pytest", "wa-crypt-tools"]
+
+[project.scripts]
+chatferry = "chatferry.cli:main"
+
+[tool.setuptools]
+packages = ["chatferry", "chatferry.web"]
+
+[tool.setuptools.package-data]
+"chatferry.web" = ["*.html"]
