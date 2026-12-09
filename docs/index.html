@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chatferry — move WhatsApp from Android to iPhone without Wi-Fi, for free</title>
+<meta name="description" content="Our Android phone's Wi-Fi died, so WhatsApp's own transfer couldn't run, and the fix on offer was a $60 closed-source tool. We built a free, open-source one instead. Here's the story and the tutorial.">
+<style>
+  :root { --bg:#f6f4ef; --ink:#1d2321; --muted:#5d6662; --line:#ddd8cc; --accent:#0f6e5c; --code:#ece8de; --warn:#9a5b00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141716; --ink:#e9ece9; --muted:#9aa49f; --line:#303634; --accent:#3fb59b; --code:#1f2423; --warn:#e0a243; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 17px/1.65 Charter, "Iowan Old Style", Georgia, serif; }
+  main { max-width: 700px; margin: 0 auto; padding: 56px 22px 96px; }
+  h1, h2, h3, nav, .meta, .callout, table, figure figcaption { font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 14px; }
+  h2 { font-size: 24px; margin: 52px 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 18px; margin: 30px 0 6px; }
+  .meta { color: var(--muted); font-size: 14px; margin-bottom: 36px; }
+  a { color: var(--accent); }
+  code { font: 14px ui-monospace, Menlo, monospace; background: var(--code); padding: 1px 5px; border-radius: 5px; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .callout { border-left: 3px solid var(--accent); padding: 8px 16px; font-size: 15px; margin: 22px 0; }
+  .callout.warn { border-color: var(--warn); }
+  ol li, ul li { margin: 6px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 14px 0; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .lede { font-size: 20px; color: var(--muted); }
+  footer { margin-top: 64px; color: var(--muted); font: 13px ui-sans-serif, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Our phone's Wi-Fi died, so we built a free WhatsApp transfer tool</h1>
+  <div class="meta">chatferry · open source, MIT · <a href="https://github.com/abutlabs/chatferry">github.com/abutlabs/chatferry</a></div>
+
+  <p class="lede">Moving WhatsApp from Android to iPhone is meant to be a QR code and a few minutes on Wi-Fi. Our Wi-Fi was broken, and the only offers on the table were paid, closed tools. So we wrote our own and are publishing it for anyone stuck the same way.</p>
+
+  <h2>The predicament</h2>
+  <p>We were moving from a Pixel 8 Pro to an iPhone. Years of WhatsApp chats, about 300,000 messages and 10 GB of photos, needed to come along.</p>
+  <p>Then the Pixel's Wi-Fi chip started failing. The system log kept printing <code>Failed to create STA iface</code>, and Wi-Fi wouldn't stay on for more than a moment. That ruled out every official route:</p>
+  <ul>
+    <li><b>WhatsApp's "Transfer chats" (QR code)</b> needs both phones on the same Wi-Fi network.</li>
+    <li><b>Apple's Move to iOS</b> also uses Wi-Fi, and it only runs on an iPhone that has been factory-reset.</li>
+    <li><b>Google Drive backups</b> don't restore on iOS at all. Android's backup and the iPhone's backup are different formats.</li>
+  </ul>
+  <p>Searching for help turns up a wall of paid apps, around $30–60 each. They all ask you to hand your entire private chat history to software you can't inspect. That felt wrong for the most personal data on a phone.</p>
+
+  <h2>What those tools actually do</h2>
+  <p>Under the hood, every paid migrator does the same four things. Each one can be done with open code:</p>
+  <ol>
+    <li><b>Decrypt the Android backup.</b> WhatsApp's local backup, <code>msgstore.db.crypt15</code>, is AES-256-GCM encrypted. If you turn on <i>end-to-end encrypted backup</i> with the <b>64-digit key</b> option, you hold the key, and no root access is needed.</li>
+    <li><b>Read the Android database</b> (SQLite: <code>message</code>, <code>chat</code>, <code>jid</code>, …).</li>
+    <li><b>Rewrite it in the iPhone's format.</b> WhatsApp for iOS keeps chats in a Core Data SQLite store called <code>ChatStorage.sqlite</code>.</li>
+    <li><b>Slip that file into a normal iPhone backup and restore it</b> over USB.</li>
+  </ol>
+  <p>Others had already worked out most of the formats: <a href="https://github.com/ElDavoo/wa-crypt-tools">wa-crypt-tools</a>, <a href="https://github.com/residentsummer/watoi">watoi</a>, <a href="https://github.com/Parv3sh/wabridge">wabridge</a>, and <a href="https://github.com/MdShahnawazSheikh/whatsapp-android-to-iphone-no-reset">whatsapp-android-to-iphone-no-reset</a>. We wrote a small, readable implementation that puts safety first, and added a local web app so you don't need to live in a terminal.</p>
+
+  <h2>Our rules for the tool</h2>
+  <table>
+    <tr><th>Rule</th><th>How</th></tr>
+    <tr><td>Nothing leaves your computer</td><td>The web app listens on <code>127.0.0.1</code> only, behind a random per-session token</td></tr>
+    <tr><td>Your key is never stored</td><td>It's used once in memory to decrypt, then dropped. It's never logged and never written to disk</td></tr>
+    <tr><td>Your messages are never shown</td><td>Logs and reports contain counts only</td></tr>
+    <tr><td>Originals are never touched</td><td>Conversion works on a copy of the iPhone backup, and the copy is deleted if any check fails</td></tr>
+    <tr><td>There is always a way back</td><td>The untouched iPhone backup you take first restores the phone exactly as it was</td></tr>
+  </table>
+
+  <h2>Tutorial</h2>
+  <div class="callout warn"><b>Early software.</b> Text and group chats are converted, plus locations, contacts and starred messages. Photos and videos arrive as labelled placeholders by default; carrying the files themselves is experimental. Keep your Android backup until you've checked everything on the iPhone.</div>
+
+  <h3>You'll need</h3>
+  <ul>
+    <li>A Mac (or Linux PC) and a USB cable for each phone</li>
+    <li><code>adb</code>. On a Mac: <code>brew install android-platform-tools</code></li>
+    <li>On Android: WhatsApp → Settings → Chats → Chat backup → <b>End-to-end encrypted backup</b>, set up with the <b>64-digit key</b>. Write the key down somewhere safe. Then tap <b>Back up</b>. This works without internet.</li>
+    <li>On Android: <b>USB debugging</b> (Settings → About phone → tap Build number 7×, then Developer options → USB debugging)</li>
+  </ul>
+
+  <h3>1. Start chatferry</h3>
+<pre><code>git clone https://github.com/abutlabs/chatferry
+cd chatferry
+./start.sh</code></pre>
+  <p>A page opens at <code>http://127.0.0.1:8765</code>, and every step below is a button on it.</p>
+
+  <h3>2. Copy WhatsApp from Android</h3>
+  <p>Plug in the Android phone and allow USB debugging when it asks. Click <b>Copy from phone</b>. Only WhatsApp's own folder is copied, and the phone isn't changed.</p>
+
+  <h3>3. Unlock the backup</h3>
+  <p>Type the 64-digit key and click <b>Decrypt</b>. You'll see counts of chats, groups and messages.</p>
+
+  <h3>4. Prepare the iPhone and back it up</h3>
+  <ol>
+    <li>Install WhatsApp on the iPhone and <b>sign in with the same number</b>. Skip any offer to restore or transfer. Signing in here logs the Android phone out of WhatsApp, which is fine, because its data is already on your computer.</li>
+    <li>Plug in the iPhone, tap <b>Trust</b>, and make sure <i>Encrypt local backup</i> is off in Finder.</li>
+    <li>Click <b>Back up iPhone</b> and enter the passcode on the phone when it asks. Keep this backup: it is your undo button.</li>
+  </ol>
+
+  <h3>5. Convert and check</h3>
+  <p>Click <b>Convert</b>. chatferry writes your chats into a <i>copy</i> of the backup and then runs independent checks: database integrity, file sizes, every message in a chat, sort order, and id counters. You can only continue if every check passes.</p>
+
+  <h3>6. Restore</h3>
+  <ol>
+    <li>On the iPhone, turn off <b>Find My</b> (Settings → your name → Find My). Apple refuses restores while it's on.</li>
+    <li>Type <code>RESTORE</code> and click <b>Restore</b>. The iPhone restarts.</li>
+    <li>Open WhatsApp and verify your number. Your chats should be there.</li>
+    <li>Turn Find My back on, and turn on WhatsApp → Settings → Chats → Chat Backup (iCloud).</li>
+  </ol>
+  <div class="callout">Because the backup isn't encrypted, the restore doesn't bring back saved passwords or Health data. If the iPhone already holds data you care about, set it up in iCloud first. Support for encrypted backups is on the roadmap.</div>
+
+  <h2>How it works, briefly</h2>
+  <p><b>Decrypting crypt15.</b> The file starts with a one-byte length and a small protobuf header carrying a 16-byte IV. AES-256-GCM over a zlib stream follows, then the GCM tag and an MD5 of the file. The AES key is <code>HMAC-SHA256(HMAC-SHA256(0³², root), "backup encryption" ‖ 0x01)</code>, where <i>root</i> is your 64 digits read as 32 bytes. That's about a hundred lines in <code>crypt15.py</code>, checked byte-for-byte against wa-crypt-tools.</p>
+  <p><b>Hidden numbers.</b> Since 2024, WhatsApp identifies many contacts by a "LID" (<code>…@lid</code>) instead of their phone number. The Android database maps LIDs to phone numbers in <code>jid_map</code>. chatferry uses that mapping, so each contact ends up in one chat on the iPhone.</p>
+  <p><b>Writing the iPhone database.</b> <code>ChatStorage.sqlite</code> is Core Data: tables like <code>ZWACHATSESSION</code> and <code>ZWAMESSAGE</code>, dates counted from 1 Jan 2001, and an id counter table, <code>Z_PRIMARYKEY</code>.</p>
+  <ul>
+    <li>chatferry writes only the columns your WhatsApp version has.</li>
+    <li>For undocumented flag columns, it copies the values your own iPhone's WhatsApp wrote.</li>
+    <li>It advances the id counters.</li>
+    <li>It skips any message the iPhone already has, so running it twice is harmless.</li>
+  </ul>
+  <p><b>Patching the backup.</b> An iPhone backup is a folder of files named by <code>sha1(domain-path)</code>, indexed in <code>Manifest.db</code>. Each file has an <code>MBFile</code> record, and its size must match the content, or the restore fails.</p>
+
+  <h2>What's next</h2>
+  <ul>
+    <li>Media confirmed on real devices (photos, videos, voice notes)</li>
+    <li>Replies, reactions and polls</li>
+    <li>Encrypted iPhone backups</li>
+    <li>The other direction: iPhone → Android</li>
+  </ul>
+  <p>Issues and pull requests are welcome at <a href="https://github.com/abutlabs/chatferry">github.com/abutlabs/chatferry</a>.</p>
+
+  <footer>chatferry is not affiliated with, endorsed by, or connected to WhatsApp or Meta. "WhatsApp" is a trademark of its owner and is used here only to describe compatibility.</footer>
+</main>
+</body>
+</html>
