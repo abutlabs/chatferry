@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -63,6 +64,39 @@ def convert(msgstore: Path, src_backup: Path, out_root: Path, whatsapp_root: Pat
             raise RuntimeError("verification failed: " + "; ".join(n for n, o, _ in checks if not o))
         shutil.rmtree(work, ignore_errors=True)
         return report
+    except Exception:
+        shutil.rmtree(dst, ignore_errors=True)
+        raise
+
+
+def repair(src_backup: Path, out_root: Path, log: Log = print) -> dict:
+    """Re-apply chatferry's fixes to a backup of a phone that already has converted chats
+    (fill fields WhatsApp filters on, fix recorded sizes, seal journals). Works on a copy."""
+    src = Path(src_backup)
+    dst = Path(out_root) / src.name
+    iosbackup.clone(src, dst)
+    try:
+        b = iosbackup.Backup(dst, writable=True)
+        work = Path(tempfile.mkdtemp(prefix="chatferry-"))
+        store_path = work / "ChatStorage.sqlite"
+        b.extract(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
+        con = sqlite3.connect(store_path)
+        if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("WhatsApp's database in this backup is damaged; repair cannot help")
+        changed = chatstorage.normalize(con)
+        con.commit()
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        con.close()
+        log(f"  filled: {changed}")
+        b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
+        log(f"  {b.fix_sizes()} recorded sizes corrected, {b.seal_databases()} databases sealed")
+        b.commit()
+        checks = verify.check(dst)
+        if not all(o for _, o, _ in checks):
+            raise RuntimeError("verification failed: " + "; ".join(n for n, o, _ in checks if not o))
+        shutil.rmtree(work, ignore_errors=True)
+        return {"changed": changed, "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks],
+                "backup": str(dst)}
     except Exception:
         shutil.rmtree(dst, ignore_errors=True)
         raise

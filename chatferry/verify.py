@@ -80,6 +80,15 @@ def check(backup_dir: Path, store_copy: Path | None = None,
                     unsealed.append(rel + side)
     ok("every WhatsApp database ships empty journal files", not unsealed, ", ".join(unsealed[:3]))
     ok("Core Data id counters are ahead of every row", not lag, ", ".join(lag))
+    from .chatstorage import ZERO_MSG_COLS
+    have = {r[1] for r in con.execute("PRAGMA table_info(ZWAMESSAGE)")}
+    nulls = {c: con.execute(f"SELECT count(*) FROM ZWAMESSAGE WHERE {c} IS NULL").fetchone()[0]
+             for c in ZERO_MSG_COLS if c in have}
+    nulls = {c: n for c, n in nulls.items() if n}
+    ok("no message has a field WhatsApp filters on left empty", not nulls, ", ".join(nulls))
+    low = con.execute("SELECT count(*) FROM ZWACHATSESSION s WHERE ZMESSAGECOUNTER <= "
+                      "(SELECT max(ZSORT) FROM ZWAMESSAGE m WHERE m.ZCHATSESSION = s.Z_PK)").fetchone()[0]
+    ok("each chat's message counter is past its last message", low == 0, f"{low} too low")
     dangling = con.execute("SELECT count(*) FROM ZWACHATSESSION WHERE ZLASTMESSAGE IS NOT NULL AND "
                            "ZLASTMESSAGE NOT IN (SELECT Z_PK FROM ZWAMESSAGE)").fetchone()[0]
     ok("chat list points at real messages", dangling == 0, f"{dangling} dangling")

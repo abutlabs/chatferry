@@ -52,7 +52,7 @@ def test_convert_end_to_end(env, media):
     assert con.execute("SELECT count(*) FROM ZWAMESSAGE").fetchone()[0] == 9
     alice = con.execute("SELECT ZLASTMESSAGE, ZMESSAGECOUNTER FROM ZWACHATSESSION WHERE ZCONTACTJID=?",
                         (F.ALICE,)).fetchone()
-    assert alice[1] == 4
+    assert alice[1] == 5
     assert con.execute("SELECT ZSTANZAID FROM ZWAMESSAGE WHERE Z_PK=?", (alice[0],)).fetchone()[0] == "NEW"
     assert con.execute("SELECT ZSESSIONTYPE FROM ZWACHATSESSION WHERE ZCONTACTJID=?", (F.GROUP,)).fetchone()[0] == 1
     assert con.execute("SELECT Z_MAX FROM Z_PRIMARYKEY WHERE Z_NAME='WAMessage'").fetchone()[0] == 9

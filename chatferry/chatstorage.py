@@ -36,6 +36,50 @@ COPY_MSG_COLS = ("ZMESSAGESTATUS", "ZFLAGS", "ZDATAITEMVERSION", "ZSPOTLIGHTSTAT
 COPY_MSG_COLS = tuple(c for c in COPY_MSG_COLS if c != "ZDOCID")
 
 
+# Columns WhatsApp always fills on rows it writes itself (0 on every native row observed).
+# Its fetch predicates compare them (e.g. "error status != x"), and in SQL a NULL never
+# matches, so rows left NULL here are silently hidden in the app.
+ZERO_MSG_COLS = ("ZCHILDMESSAGESDELIVEREDCOUNT", "ZCHILDMESSAGESPLAYEDCOUNT", "ZCHILDMESSAGESREADCOUNT",
+                 "ZDOCID", "ZENCRETRYCOUNT", "ZMESSAGEERRORSTATUS", "ZFILTEREDRECIPIENTCOUNT",
+                 "ZGROUPEVENTTYPE", "ZSTARRED")
+ZERO_SESSION_COLS = ("ZIDENTITYVERIFICATIONEPOCH", "ZIDENTITYVERIFICATIONSTATE", "ZARCHIVED", "ZHIDDEN",
+                     "ZREMOVED", "ZUNREADCOUNT", "ZMESSAGECOUNTER")
+
+
+def normalize(con) -> dict:
+    """Fill NULLs WhatsApp never leaves, and link each chat's last message back to the chat.
+    Safe on any ChatStorage, including one already restored to a phone."""
+    out = {}
+    for table, cols in (("ZWAMESSAGE", ZERO_MSG_COLS), ("ZWACHATSESSION", ZERO_SESSION_COLS)):
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col in cols:
+            if col in have:
+                n = con.execute(f"UPDATE {table} SET {col}=0 WHERE {col} IS NULL").rowcount
+                if n:
+                    out[f"{table}.{col}"] = n
+    have = {r[1] for r in con.execute("PRAGMA table_info(ZWAMESSAGE)")}
+    if "ZLASTSESSION" in have:
+        n = con.execute("UPDATE ZWAMESSAGE SET ZLASTSESSION = (SELECT s.Z_PK FROM ZWACHATSESSION s "
+                        "WHERE s.ZLASTMESSAGE = ZWAMESSAGE.Z_PK) WHERE ZLASTSESSION IS NULL AND Z_PK IN "
+                        "(SELECT ZLASTMESSAGE FROM ZWACHATSESSION WHERE ZLASTMESSAGE IS NOT NULL)").rowcount
+        out["ZWAMESSAGE.ZLASTSESSION"] = n
+    # Repair sort clashes (from a counter that was too low) and make every counter point past the end.
+    clashing = [r[0] for r in con.execute(
+        "SELECT DISTINCT ZCHATSESSION FROM (SELECT ZCHATSESSION, ZSORT FROM ZWAMESSAGE "
+        "GROUP BY 1, 2 HAVING count(*) > 1)")]
+    for spk in clashing:
+        rows = con.execute("SELECT Z_PK FROM ZWAMESSAGE WHERE ZCHATSESSION=? ORDER BY ZMESSAGEDATE, Z_PK",
+                           (spk,)).fetchall()
+        for i, (pk,) in enumerate(rows, 1):
+            con.execute("UPDATE ZWAMESSAGE SET ZSORT=? WHERE Z_PK=?", (i, pk))
+    out["chats re-sorted"] = len(clashing)
+    out["counters raised"] = con.execute(
+        "UPDATE ZWACHATSESSION SET ZMESSAGECOUNTER = (SELECT max(ZSORT) + 1 FROM ZWAMESSAGE m "
+        "WHERE m.ZCHATSESSION = ZWACHATSESSION.Z_PK) WHERE ZMESSAGECOUNTER <= (SELECT max(ZSORT) "
+        "FROM ZWAMESSAGE m WHERE m.ZCHATSESSION = ZWACHATSESSION.Z_PK)").rowcount
+    return out
+
+
 def apple_time(ms: int) -> float:
     return ms / 1000.0 - APPLE_EPOCH
 
@@ -226,13 +270,19 @@ class Store:
             return
         last = self.con.execute("SELECT Z_PK, ZMESSAGEDATE, ZTEXT, ZMESSAGETYPE FROM ZWAMESSAGE WHERE Z_PK=?",
                                 (rows[-1][0],)).fetchone()
+        if "ZLASTSESSION" in self.cols["ZWAMESSAGE"]:
+            self.con.execute("UPDATE ZWAMESSAGE SET ZLASTSESSION=NULL WHERE ZLASTSESSION=? AND Z_PK<>?",
+                             (spk, last["Z_PK"]))
+            self.con.execute("UPDATE ZWAMESSAGE SET ZLASTSESSION=? WHERE Z_PK=?", (spk, last["Z_PK"]))
         self._set("ZWACHATSESSION", spk, {
             "ZLASTMESSAGE": last["Z_PK"], "ZLASTMESSAGEDATE": last["ZMESSAGEDATE"],
             "ZLASTMESSAGETEXT": (last["ZTEXT"] or "")[:200] if last["ZMESSAGETYPE"] == 0 else None,
-            "ZMESSAGECOUNTER": len(rows),
+            # WhatsApp gives its next message ZSORT = ZMESSAGECOUNTER, so the counter must be past the end.
+            "ZMESSAGECOUNTER": len(rows) + 1,
         })
 
     def finish(self):
+        self.normalized = normalize(self.con)
         for name, value in self.max.items():
             self.con.execute("UPDATE Z_PRIMARYKEY SET Z_MAX=? WHERE Z_NAME=? AND coalesce(Z_MAX,0) < ?",
                              (value, name, value))

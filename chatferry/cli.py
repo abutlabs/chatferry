@@ -39,6 +39,10 @@ def main(argv=None):
     s.add_argument("out", type=Path, help="new folder that will receive the converted copy")
     s.add_argument("--media", type=Path, metavar="WHATSAPP_DIR", help="Android WhatsApp folder, to carry media")
 
+    s = sub.add_parser("repair", help="re-apply fixes to a backup of a phone that already has converted chats")
+    s.add_argument("backup", type=Path)
+    s.add_argument("out", type=Path)
+
     s = sub.add_parser("verify", help="re-check a converted backup")
     s.add_argument("backup", type=Path)
 
@@ -65,6 +69,8 @@ def main(argv=None):
     elif a.cmd == "convert":
         r = pipeline.convert(a.msgstore, a.backup, a.out, a.media, with_media=a.media is not None)
         print(json.dumps(r, indent=1))
+    elif a.cmd == "repair":
+        print(json.dumps(pipeline.repair(a.backup, a.out), indent=1))
     elif a.cmd == "verify":
         res = verify.check(a.backup)
         for n, ok, d in res:
