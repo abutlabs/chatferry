@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chatferry"
-version = "0.2.0"
+version = "0.2.1"
 description = "Carry WhatsApp chat history from Android to iPhone over USB. Free, local, open source."
 readme = "README.md"
 license = {text = "MIT"}
