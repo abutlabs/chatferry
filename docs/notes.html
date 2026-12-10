@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chatferry: technical notes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Technical notes</h1>
+  <p class="meta"><a href="index.html">← back to the story</a> · for maintainers, contributors and AI agents picking this up</p>
+
+  <h2>Pipeline</h2>
+<pre><code>adb pull WhatsApp/Databases (+Media)
+→ crypt15.py   decrypt msgstore.db.crypt15 with the 64-digit key
+→ android.py   read msgstore.db into model.py (Chat, Message, Media)
+→ pymobiledevice3 backup2 backup --full   (unencrypted)
+→ iosbackup.clone()   hard-linked copy; originals never modified
+→ chatstorage.py   merge into ChatStorage.sqlite
+→ iosbackup.fix_sizes() + seal_databases()
+→ verify.py
+→ pymobiledevice3 backup2 restore --no-system --no-settings</code></pre>
+
+  <h2>Formats</h2>
+  <h3>crypt15</h3>
+  <p>Layout: <code>[len][0x01?][protobuf header: field 3 → field 1 = 16-byte IV][AES-256-GCM(zlib(sqlite))][16-byte tag][16-byte MD5]</code>. Multi-file backups have no MD5.</p>
+  <p>Key: <code>HMAC-SHA256(HMAC-SHA256(0³², root), "backup encryption"‖0x01)</code>.</p>
+  <p>Our implementation is byte-identical to wa-crypt-tools for both variants.</p>
+  <h3>Android msgstore (2021+ schema)</h3>
+  <p>Tables: <code>message</code>, <code>chat</code>, <code>jid</code>, <code>jid_map</code> (LID→phone), <code>message_media</code>, <code>message_location</code>, <code>message_vcard</code>, <code>message_quoted</code>, <code>group_participant_user</code>. Timestamps are in ms.</p>
+  <p>Skipped and counted: type 7 (system), 10/11 (calls), 15/64 (deleted), 66/109 (polls), 90, 99 (album container), and chats on newsletter, broadcast, status and temp jids.</p>
+  <h3>iPhone backup</h3>
+  <p><code>Manifest.db</code> → <code>Files(fileID, domain, relativePath, flags, file)</code>. <code>fileID = sha1(domain + "-" + path)</code>. Content is stored at <code>fileID[:2]/fileID</code>. <code>file</code> is an NSKeyedArchiver <code>MBFile</code>.</p>
+  <p>WhatsApp's domain is <code>AppDomainGroup-group.net.whatsapp.WhatsApp.shared</code>. Dates count from 2001-01-01.</p>
+
+  <h2>Observed on WhatsApp iOS 2.26.48.74 / iOS 27.2.1 (Dec 2026)</h2>
+  <ul>
+    <li><code>ChatStorage.sqlite</code> only exists after sign-in and a first chat.</li>
+    <li>After sign-in, WhatsApp syncs all groups (444 here) with system messages only. Merge into them rather than creating duplicates.</li>
+    <li>1:1 chats, including "message yourself", use <code>@lid</code> jids. So do group members (15,039 lid vs 0 phone).</li>
+    <li>Outgoing text: <code>ZMESSAGESTATUS</code> 6/8, <code>ZFLAGS</code> 16777280, <code>ZDATAITEMVERSION</code> 3, <code>ZSPOTLIGHTSTATUS</code> -32768, <code>ZFROMJID</code> NULL, <code>ZTOJID</code> = chat.</li>
+    <li>Incoming group message: <code>ZFROMJID</code> = group, <code>ZTOJID</code> = own phone jid, <code>ZGROUPMEMBER</code> = sender.</li>
+    <li>Session <code>ZSESSIONTYPE</code>: 0 = 1:1, 1 = group, 4 = community, 5 = channel.</li>
+  </ul>
+
+  <h2>Failures and fixes</h2>
+  <h3>1. Logins lost</h3>
+  <p>Cause: <code>restore --system --settings</code> of an unencrypted backup. The keychain isn't in the backup, so the phone's keychain was replaced with nothing.</p>
+  <p>Fix: restore defaults to <code>--no-system --no-settings</code>. Encrypted-backup support is still to do.</p>
+  <h3>2. WhatsApp black screen</h3>
+  <p>Crash: <code>EXC_CRASH / SIGABRT</code> inside <code>-[NSPersistentStoreCoordinator performBlockAndWait:]</code>. The syslog (<code>pymobiledevice3 syslog live -pn WhatsApp</code>) showed:</p>
+<pre><code>malformed database schema (Z_WAMessage_compoundIndex1) - no such table: main.ZWAMESSAGE
+ContactsV2.sqlite is corrupted. SQLite error code:11, 'database disk image is malformed'</code></pre>
+  <p>Causes:</p>
+  <ul>
+    <li><b>Stale <code>-wal</code>.</b> A restore without <code>--remove</code> leaves files the backup doesn't list. The old journal was replayed over the restored database.</li>
+    <li><b>Wrong <code>MBFile.Size</code>.</b> iOS records live database sizes early. 26 files in our backup were off (for example ContactsV2: recorded 81,920 bytes, actual 651,264). The phone restores to the recorded size, so those files were truncated.</li>
+  </ul>
+  <p>Fix: <code>fix_sizes()</code> corrects every record, and <code>seal_databases()</code> adds empty <code>-wal</code>/<code>-shm</code> files for every WhatsApp database. <code>verify</code> checks both.</p>
+  <p><code>transplant_from()</code> drops the converted WhatsApp domains into a backup taken just before restoring, so other apps don't roll back.</p>
+
+  <h2>Reference run</h2>
+  <table>
+    <tr><td>Android messages</td><td>342,102 rows → 294,922 imported, 1,081 chats</td></tr>
+    <tr><td>Skipped</td><td>38,697 system, 1,670 deleted, 1,554 placeholders, 683 calls, 660 album containers, 293 polls, other small groups</td></tr>
+    <tr><td>Merged into synced groups</td><td>357</td></tr>
+    <tr><td>Media</td><td>43,844 placeholders (file transfer not yet verified)</td></tr>
+    <tr><td>Convert time</td><td>~30 s on an M-series Mac</td></tr>
+  </table>
+
+  <h2>Open questions</h2>
+  <ul>
+    <li>Media rows: do <code>ZMEDIALOCALPATH</code> files open without a thumbnail and <code>ZMEDIAKEY</code>? Earlier projects say no. Untested here.</li>
+    <li>Encrypted backups: re-encrypt modified files with each file's own key from the keybag.</li>
+    <li>Android incremental backups (<code>msgstore-increment-N</code>) are not merged yet.</li>
+    <li>Replies (<code>ZPARENTMESSAGE</code> / <code>ZWAMESSAGEINFO</code>) and reactions are not written yet.</li>
+  </ul>
+
+  <h2>Prior art</h2>
+  <p><a href="https://github.com/ElDavoo/wa-crypt-tools">wa-crypt-tools</a> · <a href="https://github.com/residentsummer/watoi">watoi</a> · <a href="https://github.com/Parv3sh/wabridge">wabridge</a> · <a href="https://github.com/MdShahnawazSheikh/whatsapp-android-to-iphone-no-reset">whatsapp-android-to-iphone-no-reset</a> · <a href="https://github.com/KnugiHK/WhatsApp-Chat-Exporter">WhatsApp-Chat-Exporter</a> · <a href="https://github.com/doronz88/pymobiledevice3">pymobiledevice3</a></p>
+</main>
+</body>
+</html>
