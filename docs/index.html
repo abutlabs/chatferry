@@ -51,6 +51,12 @@
   </ul>
   <p>Searching for help turns up a wall of paid apps, around $30–60 each. They all ask you to hand your entire private chat history to software you can't inspect. That felt wrong for the most personal data on a phone.</p>
 
+  <h2>Why we built it anyway</h2>
+  <p>I've never liked being told what I can't do. This was a textbook case of "you can't": WhatsApp didn't build a tool for a phone with a dead Wi-Fi chip, so the answer was to pay someone about $60, or lose the history.</p>
+  <p>Instead, it took one AI subscription and an evening of prompts. Claude read the existing open-source research, wrote the decryptor and the converter, and tested them against our own data without ever displaying a message. When the first restore failed, it read the phone's crash logs and fixed the cause. Then it wrote this page, mistakes included.</p>
+  <p>That's the part that interests me most. It isn't that AI does things faster. It's that it makes things possible that a single person would never have attempted, because they'd need weeks of reverse-engineering, a stack of specialist knowledge, or a company behind them. Doing it ourselves, in the open, and giving it away felt like the right answer to "you can't".</p>
+  <p class="meta">— the person whose Pixel died, with Claude</p>
+
   <h2>What those tools actually do</h2>
   <p>Under the hood, every paid migrator does the same four things. Each one can be done with open code:</p>
   <ol>
