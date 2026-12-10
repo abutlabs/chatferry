@@ -45,6 +45,8 @@ def main(argv=None):
     s = sub.add_parser("restore", help="restore a converted backup onto the iPhone (replaces its data)")
     s.add_argument("out", type=Path, help="the folder given to `convert` as OUT")
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation")
+    s.add_argument("--full", action="store_true",
+                   help="also restore system files and settings (wipes the keychain with unencrypted backups)")
 
     a = ap.parse_args(argv)
     if a.cmd == "gui":
@@ -76,7 +78,7 @@ def main(argv=None):
               "Turn off Find My on the iPhone first (Settings > your name > Find My).")
         if not a.yes and input("Type RESTORE to continue: ").strip() != "RESTORE":
             sys.exit("cancelled")
-        device.iphone_restore(a.out, subs[0].name, print)
+        device.iphone_restore(a.out, subs[0].name, print, system=a.full)
 
 
 if __name__ == "__main__":

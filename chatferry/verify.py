@@ -37,8 +37,16 @@ def check(backup_dir: Path, store_copy: Path | None = None,
         before = _sizes(ob)
         ob.close()
     now = _sizes(b)
-    bad = [rel for rel, (rec, disk) in now.items() if rec != disk and before.get(rel) != (rec, disk)]
-    ok("files chatferry wrote match their recorded sizes", not bad, f"{len(now) - len(bad)}/{len(now)}")
+    bad = [rel for rel, (rec, disk) in now.items() if rec != disk]
+    del before  # sizes are corrected by seal_databases, so every file must match now
+    ok("WhatsApp files match their recorded sizes", not bad, f"{len(now) - len(bad)}/{len(now)}")
+    wrong = 0
+    for fid, blob in b.db.execute("SELECT fileID, file FROM Files WHERE flags=1"):
+        p = b.path / fid[:2] / fid
+        if p.exists() and Backup._load(blob)[2].get("Size") != p.stat().st_size:
+            wrong += 1
+    ok("every file in the backup matches its recorded size (else the phone truncates it)", wrong == 0,
+       f"{wrong} wrong")
 
     path = store_copy
     if path is None:
@@ -64,6 +72,13 @@ def check(backup_dir: Path, store_copy: Path | None = None,
             continue
         if zmax and (zmax[0] or 0) < hi:
             lag.append(name)
+    unsealed = []
+    for rel in now:
+        if rel.endswith((".sqlite", ".db")):
+            for side in ("-wal", "-shm"):
+                if now.get(rel + side) != (0, 0):
+                    unsealed.append(rel + side)
+    ok("every WhatsApp database ships empty journal files", not unsealed, ", ".join(unsealed[:3]))
     ok("Core Data id counters are ahead of every row", not lag, ", ".join(lag))
     dangling = con.execute("SELECT count(*) FROM ZWACHATSESSION WHERE ZLASTMESSAGE IS NOT NULL AND "
                            "ZLASTMESSAGE NOT IN (SELECT Z_PK FROM ZWAMESSAGE)").fetchone()[0]

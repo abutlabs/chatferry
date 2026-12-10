@@ -48,9 +48,10 @@ def convert(msgstore: Path, src_backup: Path, out_root: Path, whatsapp_root: Pat
         b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
         empty = work / "empty"
         empty.write_bytes(b"")
-        for side in ("-wal", "-shm"):
-            if b.exists(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side):
-                b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side, empty)
+        fixed = b.fix_sizes()
+        log(f"  {fixed} file sizes iOS had recorded wrongly were corrected")
+        sealed = b.seal_databases()
+        log(f"  {sealed} WhatsApp databases sealed against stale journals on the phone")
         b.commit()
         log("Verifying the result independently…")
         checks = verify.check(dst, original=src)

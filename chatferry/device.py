@@ -92,8 +92,14 @@ def iphone_backup(dest_root: Path, log: Log, udid: str | None = None) -> Path:
     return subs[0]
 
 
-def iphone_restore(backup_root: Path, source_udid: str, log: Log, udid: str | None = None):
-    """Restore the converted backup. Destructive for the phone's current data: callers must confirm first."""
+def iphone_restore(backup_root: Path, source_udid: str, log: Log, udid: str | None = None,
+                   system: bool = False):
+    """Restore the converted backup. Destructive for the phone's current data: callers must confirm first.
+
+    By default only app data is restored (no system files, no settings), which leaves the phone's
+    keychain, and so its saved logins, alone. ``system=True`` is a full restore, which with an
+    unencrypted backup wipes the keychain."""
     log("Restoring. Keep the iPhone connected and unlocked; it reboots at the end.")
-    _run(PMD + ["backup2", "restore", "--system", "--settings", "--reboot", "--source", source_udid,
+    flags = ["--system", "--settings"] if system else ["--no-system", "--no-settings"]
+    _run(PMD + ["backup2", "restore", *flags, "--reboot", "--source", source_udid,
                 str(backup_root)] + (["--udid", udid] if udid else []), log)

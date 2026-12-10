@@ -197,6 +197,79 @@ class Backup:
         self.db.execute("INSERT INTO Files(fileID, domain, relativePath, flags, file) VALUES(?,?,?,?,?)",
                         (file_id(domain, rel), domain, rel, 1, self._dump(arc)))
 
+    def seal_databases(self, domain_like: str = "%whatsapp%") -> int:
+        """Make every SQLite database in matching domains restore cleanly.
+
+        A restore lays files down but leaves files the backup doesn't mention. If the phone still
+        has a ``-wal`` journal from before, SQLite replays it over the restored database on first
+        open and corrupts it. Shipping empty ``-wal``/``-shm`` files overwrites those. iOS also
+        sometimes records a live database's size before it finished writing it, so sizes are
+        corrected to the content actually in the backup."""
+        self._require_writable()
+        empty = self.path / ".chatferry-empty"
+        empty.write_bytes(b"")
+        n = 0
+        rows = self.db.execute("SELECT domain, relativePath, file FROM Files WHERE flags=1 AND domain LIKE ? "
+                               "AND (relativePath LIKE '%.sqlite' OR relativePath LIKE '%.db')",
+                               (domain_like,)).fetchall()
+        for domain, rel, blob in rows:
+            content = self.content_path(domain, rel)
+            if not content.exists():
+                continue
+            arc, objs, top = self._load(blob)
+            size = content.stat().st_size
+            if top.get("Size") != size:
+                top["Size"] = size
+                self.db.execute("UPDATE Files SET file=? WHERE domain=? AND relativePath=?",
+                                (self._dump(arc), domain, rel))
+            for side in ("-wal", "-shm"):
+                if self.exists(domain, rel + side):
+                    self.replace(domain, rel + side, empty)
+                else:
+                    self.add(domain, rel + side, empty)
+            n += 1
+        empty.unlink()
+        return n
+
+    def fix_sizes(self) -> int:
+        """Set every file's recorded Size to its real content size.
+
+        iOS sometimes records a live database's size before it has finished writing it. On
+        restore the phone trusts the recorded size, so the file arrives truncated and the app
+        finds a corrupt database. Correcting the record fixes that for every app, not just ours."""
+        self._require_writable()
+        n = 0
+        for fid, domain, rel, blob in self.db.execute(
+                "SELECT fileID, domain, relativePath, file FROM Files WHERE flags=1").fetchall():
+            p = self.path / fid[:2] / fid
+            if not p.exists():
+                continue
+            arc, objs, top = self._load(blob)
+            if top.get("Size") != p.stat().st_size:
+                top["Size"] = p.stat().st_size
+                self.db.execute("UPDATE Files SET file=? WHERE fileID=?", (self._dump(arc), fid))
+                n += 1
+        return n
+
+    def transplant_from(self, donor: "Backup", domain_like: str = "%whatsapp%") -> int:
+        """Replace every file of the matching domains with the donor backup's version.
+
+        Lets you convert once, then drop just WhatsApp's data into a backup taken minutes before
+        restoring, so nothing else on the phone goes back in time."""
+        self._require_writable()
+        self.db.execute("DELETE FROM Files WHERE domain LIKE ?", (domain_like,))
+        n = 0
+        for fid, domain, rel, flags, blob in donor.db.execute(
+                "SELECT fileID, domain, relativePath, flags, file FROM Files WHERE domain LIKE ?", (domain_like,)):
+            self.db.execute("INSERT INTO Files(fileID, domain, relativePath, flags, file) VALUES(?,?,?,?,?)",
+                            (fid, domain, rel, flags, blob))
+            if flags == 1:
+                src = donor.content_path(domain, rel)
+                if src.exists():
+                    self._write_content(domain, rel, src)
+            n += 1
+        return n
+
     def commit(self):
         self._require_writable()
         self.db.commit()

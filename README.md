@@ -51,6 +51,10 @@ chatferry restore ./converted                # replaces the iPhone's data; type 
 
 v0.1 uses **unencrypted** iPhone backups, and those don't contain the keychain. After the restore, iOS asks for your Apple Account again, and apps that kept their login only on the device need a fresh sign-in. Passwords in iCloud Keychain come back; on-device-only logins, Wi-Fi networks and Health data don't. We learned this on our own phone; the [write-up](https://abutlabs.github.io/chatferry/#what-we-got-wrong) explains it. Encrypted-backup support is the next item on the roadmap. Until then, only use chatferry on an iPhone you're prepared to sign in to again.
 
+## Known problem fixed in 0.1.1: black screen after restore
+
+Our first real restore left WhatsApp crashing on launch. Two causes. First, stale `-wal` journals left on the phone were replayed over the restored databases. Second, iOS had recorded the wrong size for 26 files, so they arrived truncated. chatferry now ships empty journals for every WhatsApp database and corrects every recorded size; `verify` checks both. Restores are now app-data-only by default (`--full` for system files), which keeps the keychain. The [write-up](https://abutlabs.github.io/chatferry/#what-we-got-wrong) has the details.
+
 ## Privacy and safety
 
 * **Nothing leaves your computer.** The web app binds to `127.0.0.1` only. Every API call needs a random token that only the tab it opened knows.
