@@ -12,6 +12,8 @@ Android ──adb──▶ msgstore.db.crypt15 ──your 64-digit key──▶ 
 iPhone ──USB backup──▶ backup folder ──copy──▶ ChatStorage.sqlite + media ──verify──▶ restore ──▶ iPhone
 ```
 
+> ⚠️ **chatferry is an experimental starting point, not a guide or a supported product.** It restores your iPhone from a modified backup. Run incorrectly, or after WhatsApp or iOS change their formats, **it can fail completely or lose data.** Keep your own backups of both phones. No warranty, no support: see the [MIT license](LICENSE).
+>
 > **Status: v0.1, early.** Text, group chats, locations, contacts and starred messages are converted. Photos, videos and voice notes go in as labelled text placeholders by default. Carrying the media files themselves is experimental (`--media`). **Keep your Android backup until you've checked the iPhone.**
 >
 > *Not affiliated with WhatsApp or Meta.*
@@ -45,6 +47,10 @@ chatferry restore ./converted                # replaces the iPhone's data; type 
 
 **Undo:** restore the untouched backup from `chatferry backup`. Use `pymobiledevice3 backup2 restore --system --settings --source <UDID> ./iphone-backup`.
 
+## Known problem: restoring signs you out of apps
+
+v0.1 uses **unencrypted** iPhone backups, and those don't contain the keychain. After the restore, iOS asks for your Apple Account again, and apps that kept their login only on the device need a fresh sign-in. Passwords in iCloud Keychain come back; on-device-only logins, Wi-Fi networks and Health data don't. We learned this on our own phone; the [write-up](https://abutlabs.github.io/chatferry/#what-we-got-wrong) explains it. Encrypted-backup support is the next item on the roadmap. Until then, only use chatferry on an iPhone you're prepared to sign in to again.
+
 ## Privacy and safety
 
 * **Nothing leaves your computer.** The web app binds to `127.0.0.1` only. Every API call needs a random token that only the tab it opened knows.
@@ -70,8 +76,9 @@ chatferry restore ./converted                # replaces the iPhone's data; type 
 - [x] Android → iPhone: text and group chats
 - [ ] Media verified on a real device
 - [ ] Replies, reactions, polls
-- [ ] Encrypted iPhone backups (would keep saved passwords and Health data through the restore)
+- [ ] **Encrypted iPhone backups**, so the restore keeps logins, Wi-Fi and Health data
 - [ ] iPhone → Android
+- [ ] A polished, signed macOS app
 
 ## Prior art
 

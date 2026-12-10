@@ -27,6 +27,8 @@
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
   .lede { font-size: 20px; color: var(--muted); }
+  .disclaimer { border: 2px solid var(--warn); border-radius: 12px; padding: 14px 18px; margin: 0 0 32px; font: 15px/1.55 ui-sans-serif, -apple-system, system-ui, sans-serif; }
+  .disclaimer strong { color: var(--warn); }
   footer { margin-top: 64px; color: var(--muted); font: 13px ui-sans-serif, system-ui, sans-serif; }
 </style>
 </head>
@@ -34,6 +36,8 @@
 <main>
   <h1>Our phone's Wi-Fi died, so we built a free WhatsApp transfer tool</h1>
   <div class="meta">chatferry · open source, MIT · <a href="https://github.com/abutlabs/chatferry">github.com/abutlabs/chatferry</a></div>
+
+  <div class="disclaimer"><strong>Read this first.</strong> chatferry is an experimental starting point, not a guide or a supported product. It is the record of what worked for one person's two phones on one night, published so others can build on it. It touches your private messages and restores your iPhone from a modified backup. <b>Run incorrectly, or against a WhatsApp or iOS version that has changed, it can fail completely or lose data.</b> Before you start, keep your own backups of both phones, and only run it if you understand every step. No warranty, no support. You use it at your own risk.</div>
 
   <p class="lede">Moving WhatsApp from Android to iPhone is meant to be a QR code and a few minutes on Wi-Fi. Our Wi-Fi was broken, and the only offers on the table were paid, closed tools. So we wrote our own and are publishing it for anyone stuck the same way.</p>
 
@@ -107,7 +111,19 @@ cd chatferry
     <li>Open WhatsApp and verify your number. Your chats should be there.</li>
     <li>Turn Find My back on, and turn on WhatsApp → Settings → Chats → Chat Backup (iCloud).</li>
   </ol>
-  <div class="callout">Because the backup isn't encrypted, the restore doesn't bring back saved passwords or Health data. If the iPhone already holds data you care about, set it up in iCloud first. Support for encrypted backups is on the roadmap.</div>
+  <div class="callout warn"><b>This restore signs you out of apps.</b> Because the backup isn't encrypted, it doesn't bring back saved passwords, app logins, Wi-Fi networks or Health data. See <a href="#what-we-got-wrong">What we got wrong</a>. Encrypted-backup support is coming. Until then, only do this on an iPhone you're prepared to sign in to again.</div>
+
+  <h2 id="what-we-got-wrong">What we got wrong</h2>
+  <p>We're publishing our mistakes too, because they're the most useful part.</p>
+  <p><b>We restored an unencrypted iPhone backup, and that wiped the iPhone's app logins.</b> An iPhone backup only includes the keychain (saved passwords, app sign-ins, Wi-Fi networks, Health data) when "Encrypt local backup" is on. We had it off, because writing into an unencrypted backup is simpler. So after the restore, the WhatsApp history was in place, but iOS asked for the Apple Account again, and every app that kept its login on the device wanted a fresh sign-in. Passwords stored in iCloud Keychain came back after signing in to the Apple Account. Logins kept only on the device did not.</p>
+  <p>Our phone was nearly new, so the damage was an evening of signing in. On a phone you've used for years, it would be much worse.</p>
+  <p><b>The fix is encrypted backups,</b> with the password typed by you and held only in memory. It's the top item on the roadmap. Until it ships, only use chatferry on an iPhone with little on it, or one whose logins all live in iCloud Keychain.</p>
+  <p><b>Smaller lessons:</b></p>
+  <ul>
+    <li>WhatsApp for iOS (late 2026) files chats and group members under hidden-number ids (<code>@lid</code>), not phone numbers. Our first version used phone numbers and would have duplicated every group member. We only caught it by looking at a real backup. Test against your own phone's database, not documentation.</li>
+    <li>The iPhone's WhatsApp must be signed in, and must have at least one chat, before its database exists in a backup. A freshly installed app has nothing to merge into.</li>
+    <li>iOS records the size of some live databases before it has finished writing them. So a "size matches" check fails even on an untouched backup. Compare against the original before you blame your own code.</li>
+  </ul>
 
   <h2>How it works, briefly</h2>
   <p><b>Decrypting crypt15.</b> The file starts with a one-byte length and a small protobuf header carrying a 16-byte IV. AES-256-GCM over a zlib stream follows, then the GCM tag and an MD5 of the file. The AES key is <code>HMAC-SHA256(HMAC-SHA256(0³², root), "backup encryption" ‖ 0x01)</code>, where <i>root</i> is your 64 digits read as 32 bytes. That's about a hundred lines in <code>crypt15.py</code>, checked byte-for-byte against wa-crypt-tools.</p>
@@ -123,10 +139,11 @@ cd chatferry
 
   <h2>What's next</h2>
   <ul>
+    <li><b>Encrypted iPhone backups</b>, so a restore keeps every login (the mistake above)</li>
     <li>Media confirmed on real devices (photos, videos, voice notes)</li>
     <li>Replies, reactions and polls</li>
-    <li>Encrypted iPhone backups</li>
     <li>The other direction: iPhone → Android</li>
+    <li>Maybe, one day: a polished, signed macOS app instead of a script and a browser tab</li>
   </ul>
   <p>Issues and pull requests are welcome at <a href="https://github.com/abutlabs/chatferry">github.com/abutlabs/chatferry</a>.</p>
 
