@@ -174,7 +174,7 @@ class Backup:
             self.db.execute("INSERT INTO Files(fileID, domain, relativePath, flags, file) VALUES(?,?,?,?,?)",
                             (file_id(domain, d), domain, d, 2, self._dump(arc)))
 
-    def add(self, domain, rel, src: Path, xattrs: dict | None = None):
+    def add(self, domain, rel, src: Path, xattrs: dict | None = None, protection_class: int | None = None):
         """Add a new regular file, cloning the metadata shape of an existing file in the domain."""
         self._require_writable()
         if self.exists(domain, rel):
@@ -190,6 +190,9 @@ class Backup:
         # Extended attributes and digests from the template belong to another file.
         for k in ("ExtendedAttributes", "Digest", "EncryptionKey"):
             top.pop(k, None)
+        if protection_class is not None:
+            top["ProtectionClass"] = protection_class
+            top["Mode"] = 0o100644
         if xattrs:
             objs.append(plistlib.dumps(xattrs, fmt=plistlib.FMT_BINARY))
             top["ExtendedAttributes"] = plistlib.UID(len(objs) - 1)

@@ -100,3 +100,39 @@ def repair(src_backup: Path, out_root: Path, log: Log = print) -> dict:
     except Exception:
         shutil.rmtree(dst, ignore_errors=True)
         raise
+
+
+def add_media(src_backup: Path, out_root: Path, msgstore: Path, media_roots: list[Path], log: Log = print) -> dict:
+    """Attach the Android photos, videos, voice notes, GIFs, stickers and documents to chats that
+    were already converted (their media show as placeholders). Works on a copy of the backup."""
+    from . import android, media_pass
+    src = Path(src_backup)
+    dst = Path(out_root) / src.name
+    iosbackup.clone(src, dst)
+    try:
+        exp = android.read(msgstore)
+        b = iosbackup.Backup(dst, writable=True)
+        work = Path(tempfile.mkdtemp(prefix="chatferry-"))
+        store_path = work / "ChatStorage.sqlite"
+        b.extract(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
+        con = sqlite3.connect(store_path)
+        if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("WhatsApp's database in this backup is damaged")
+        stats = media_pass.upgrade(con, b, exp, [Path(r) for r in media_roots], log)
+        chatstorage.normalize(con)
+        con.commit()
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        con.close()
+        log(f"  {dict(stats)}")
+        b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite", store_path)
+        log(f"  {b.fix_sizes()} recorded sizes corrected, {b.seal_databases()} databases sealed")
+        b.commit()
+        checks = verify.check(dst)
+        if not all(o for _, o, _ in checks):
+            raise RuntimeError("verification failed: " + "; ".join(n for n, o, _ in checks if not o))
+        shutil.rmtree(work, ignore_errors=True)
+        return {"stats": dict(stats), "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks],
+                "backup": str(dst)}
+    except Exception:
+        shutil.rmtree(dst, ignore_errors=True)
+        raise
