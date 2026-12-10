@@ -70,13 +70,13 @@ ContactsV2.sqlite is corrupted. SQLite error code:11, 'database disk image is ma
     <tr><td>Android messages</td><td>342,102 rows → 294,922 imported, 1,081 chats</td></tr>
     <tr><td>Skipped</td><td>38,697 system, 1,670 deleted, 1,554 placeholders, 683 calls, 660 album containers, 293 polls, other small groups</td></tr>
     <tr><td>Merged into synced groups</td><td>357</td></tr>
-    <tr><td>Media</td><td>43,844 placeholders (file transfer not yet verified)</td></tr>
+    <tr><td>Media (restore 4)</td><td>35,463 files, 10.6 GB attached in ~42 min: 29,903 images, 3,182 voice notes, 1,214 GIFs, 839 stickers, 440 videos, 263 documents, 49 audio. 6,569 stay placeholders because the Pixel no longer had the file (3,939 videos).</td></tr>
     <tr><td>Convert time</td><td>~30 s on an M-series Mac</td></tr>
   </table>
 
   <h2>Open questions</h2>
   <ul>
-    <li>Media rows: do <code>ZMEDIALOCALPATH</code> files open without a thumbnail and <code>ZMEDIAKEY</code>? Earlier projects say no. Untested here.</li>
+    <li>Media rows (v0.2): copied from what WhatsApp 2.26 writes for a photo, video and voice note sent to yourself. Photo and video: file at <code>Message/Media/&lt;chat&gt;/&lt;a&gt;/&lt;b&gt;/&lt;uuid&gt;.&lt;ext&gt;</code>, a small JPEG <code>.thumb</code> beside it in <code>ZXMPPTHUMBPATH</code>, width and height in <code>ZLATITUDE</code>/<code>ZLONGITUDE</code>, MIME type in <code>ZVCARDSTRING</code>, and <code>ZMEDIASECTIONID</code> = <code>YYYY-MM</code>. Voice note: no thumbnail, no section id, <code>ZMEDIAORIGIN</code> 1, flag 0x40 cleared. Files get ProtectionClass 3. No <code>ZMEDIAKEY</code> or URL, so the media can't be re-downloaded or forwarded as-is. Whether WhatsApp shows them all: being checked after restore 4.</li>
     <li>Encrypted backups: re-encrypt modified files with each file's own key from the keybag.</li>
     <li>Android incremental backups (<code>msgstore-increment-N</code>) are not merged yet.</li>
     <li>Replies (<code>ZPARENTMESSAGE</code> / <code>ZWAMESSAGEINFO</code>) and reactions are not written yet.</li>

@@ -3,64 +3,162 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>chatferry: WhatsApp from Android to iPhone, free</title>
-<meta name="description" content="Our Pixel's Wi-Fi died, so WhatsApp's transfer couldn't run. Instead of paying $60 for a closed tool, we built a free one.">
+<title>chatferry: move WhatsApp from Android to iPhone over a cable, free</title>
+<meta name="description" content="Our Pixel's Wi-Fi died, so WhatsApp's transfer couldn't run. Instead of paying $60 for a closed tool, we built a free, open-source one.">
+<meta property="og:title" content="chatferry: WhatsApp from Android to iPhone, over a cable, free">
+<meta property="og:description" content="Our Pixel's Wi-Fi died. Instead of paying $60 for a closed tool, we built our own and gave it away.">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="home">
+
+<header class="hero">
+  <nav class="top">
+    <span class="logo">⛴ chatferry</span>
+    <span class="links"><a href="#tutorial">Tutorial</a><a href="notes.html">Notes</a><a href="https://github.com/abutlabs/chatferry">GitHub</a></span>
+  </nav>
+
+  <div class="hero-grid">
+    <div>
+      <p class="kicker">Free · open source · runs on your Mac</p>
+      <h1>Our phone's Wi‑Fi died. So we built our own WhatsApp transfer.</h1>
+      <p class="lede">chatferry moves your WhatsApp history from an Android phone to an iPhone over USB cables. No Wi‑Fi, no cloud, no $60 app.</p>
+      <p class="cta"><a class="btn" href="#tutorial">Read the tutorial</a><a class="btn ghost" href="https://github.com/abutlabs/chatferry">View the code</a></p>
+    </div>
+
+    <svg class="crossing" viewBox="0 0 420 300" role="img" aria-label="Chats crossing by ferry from an Android phone to an iPhone">
+      <defs>
+        <linearGradient id="sea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2f7f95"/><stop offset="1" stop-color="#0e2f3c"/></linearGradient>
+      </defs>
+      <rect x="0" y="196" width="420" height="104" rx="18" fill="url(#sea)" opacity=".6"/>
+      <path class="wave" d="M0 210 Q 35 200 70 210 T 140 210 T 210 210 T 280 210 T 350 210 T 420 210"/>
+      <path class="wave w2" d="M0 236 Q 35 226 70 236 T 140 236 T 210 236 T 280 236 T 350 236 T 420 236"/>
+      <g transform="translate(18 34)">
+        <rect width="92" height="168" rx="14" class="phone"/>
+        <rect x="8" y="16" width="76" height="136" rx="6" class="screen"/>
+        <text x="46" y="84" class="x">✕</text>
+        <text x="46" y="112" class="plabel">no Wi‑Fi</text>
+      </g>
+      <g transform="translate(310 34)">
+        <rect width="92" height="168" rx="18" class="phone"/>
+        <rect x="8" y="14" width="76" height="140" rx="10" class="screen"/>
+        <rect x="16" y="32" width="44" height="12" rx="6" class="bubble"/>
+        <rect x="32" y="52" width="44" height="12" rx="6" class="bubble me"/>
+        <rect x="16" y="72" width="34" height="12" rx="6" class="bubble"/>
+        <rect x="28" y="92" width="48" height="30" rx="6" class="bubble photo"/>
+      </g>
+      <g class="ferry">
+        <path d="M150 184 h120 l-16 22 h-88 z" class="hull"/>
+        <rect x="172" y="156" width="70" height="28" rx="4" class="cabin"/>
+        <rect x="180" y="163" width="12" height="11" rx="2" class="cargo"/><rect x="198" y="163" width="12" height="11" rx="2" class="cargo"/><rect x="216" y="163" width="12" height="11" rx="2" class="cargo"/>
+        <rect x="200" y="138" width="9" height="18" rx="1" class="stack"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="stats">
+    <div><b>294,922</b><span>messages moved</span></div>
+    <div><b>1,081</b><span>chats</span></div>
+    <div><b>35,463</b><span>photos, voice notes and videos carried</span></div>
+    <div><b>$0</b><span>instead of $60</span></div>
+  </div>
+</header>
+
 <main>
-  <h1>Our phone's Wi-Fi died, so we built our own WhatsApp transfer</h1>
-  <p class="meta">chatferry · free, open source · <a href="https://github.com/abutlabs/chatferry">GitHub</a> · <a href="notes.html">technical notes</a></p>
 
-  <div class="disclaimer"><strong>Read this first.</strong> chatferry is an experimental starting point, not a guide or a supported product.</div>
+  <div class="warning"><strong>Read this first.</strong> chatferry is an experimental starting point, not a guide or a supported product.</div>
 
-  <h2>The problem</h2>
-  <p>We were moving from a Pixel 8 Pro to an iPhone, with about 300,000 WhatsApp messages. Then the Pixel's Wi-Fi chip died.</p>
-  <p>Every official way to move WhatsApp to an iPhone needs Wi-Fi. The only other option was a $60 closed-source app that wants your entire chat history.</p>
+  <section>
+    <h2>The story</h2>
+    <div class="vs">
+      <div class="card bad">
+        <p class="tag">What we were offered</p>
+        <ul>
+          <li>WhatsApp's transfer needs Wi‑Fi. Ours was dead.</li>
+          <li>Move to iOS needs Wi‑Fi too.</li>
+          <li>A closed‑source app wanted $60 and our whole chat history.</li>
+        </ul>
+      </div>
+      <div class="card good">
+        <p class="tag">What we did</p>
+        <ul>
+          <li>Two USB cables and a Mac.</li>
+          <li>One Claude subscription and a long night of prompts.</li>
+          <li>Gave the result away, MIT licensed.</li>
+        </ul>
+      </div>
+    </div>
+    <blockquote>I don't like being told what I can't do. AI lets one person build things nobody would have bothered to build before. This is one of them.</blockquote>
+  </section>
 
-  <h2>Why we built it anyway</h2>
-  <p>I don't like being told what I can't do. WhatsApp didn't build a tool for this, so I was supposed to pay or lose the history.</p>
-  <p>Instead it took one Claude subscription and an evening of prompts. What interests me is that AI makes things possible that one person would never have attempted alone.</p>
+  <section id="tutorial">
+    <h2>Tutorial</h2>
+    <p class="sub">About an hour, most of it waiting. Back up both phones before you start.</p>
 
-  <h2>How it works</h2>
-  <ol>
-    <li>Copy WhatsApp's backup off the Android phone over USB.</li>
-    <li>Unlock it with your 64-digit backup key.</li>
-    <li>Convert the chats into the iPhone's WhatsApp format.</li>
-    <li>Put them into an iPhone backup and restore it.</li>
-  </ol>
-  <p>Everything runs on your computer. Your key is never saved, and your messages are never shown.</p>
+    <div class="need">
+      <b>You need</b>
+      <span>A Mac</span><span>Both phones and their cables</span><span><code>adb</code></span><span>WhatsApp's encrypted backup and its 64‑digit key</span><span>WhatsApp signed in on the iPhone</span><span>Find My off on the iPhone</span>
+    </div>
 
-  <h2>Try it</h2>
-<pre><code>git clone https://github.com/abutlabs/chatferry
+    <ol class="steps">
+      <li>
+        <h3>Download and start</h3>
+        <pre><code>git clone https://github.com/abutlabs/chatferry
 cd chatferry && ./start.sh</code></pre>
-  <p>A page opens in your browser and walks you through the steps. You need a Mac, <code>adb</code>, and WhatsApp's end-to-end encrypted backup turned on with the 64-digit key. WhatsApp must already be signed in on the iPhone. Back up both phones first.</p>
-  <p><b>After the restore:</b></p>
-  <ul>
-    <li>Skip the Apple Account sign-in for now. Signing in turns Find My back on, which blocks another restore. Sign in later from Settings.</li>
-    <li>Long-press the WhatsApp icon and tap <b>Prioritize Download</b>.</li>
-  </ul>
+        <p>A page opens in your browser. Everything runs on your computer.</p>
+      </li>
+      <li>
+        <h3>Copy the Android backup</h3>
+        <p>Plug in the Android phone with USB debugging on. chatferry copies WhatsApp's latest backup and media folder.</p>
+      </li>
+      <li>
+        <h3>Unlock it with your key</h3>
+        <p>Type your 64‑digit key. It's used once and never saved.</p>
+      </li>
+      <li>
+        <h3>Back up the iPhone</h3>
+        <p>Plug in the iPhone, unlock it and tap Trust. chatferry builds on a normal local backup.</p>
+      </li>
+      <li>
+        <h3>Convert and check</h3>
+        <p>Your chats are written in the iPhone's WhatsApp format, then checked for everything that broke for us. If a check fails, nothing touches the phone.</p>
+      </li>
+      <li>
+        <h3>Restore</h3>
+        <p>Type RESTORE to confirm. Only app data is restored, so your other logins stay. The phone reboots when it's done.</p>
+      </li>
+    </ol>
 
-  <h2>Did it work?</h2>
-  <p>Yes, on the third restore. About 295,000 messages in 1,081 chats, back to 2018, are on the iPhone. Photos and videos show as placeholders for now.</p>
+    <div class="after">
+      <h3>After the restore</h3>
+      <ul class="checks">
+        <li><b>Skip the Apple Account sign‑in.</b> It turns Find My back on, which blocks another restore. Sign in later from Settings.</li>
+        <li><b>Long‑press WhatsApp and tap Prioritize Download.</b></li>
+        <li><b>Open WhatsApp and confirm your number.</b></li>
+        <li><b>Turn Find My back on</b> once you're happy.</li>
+      </ul>
+    </div>
+  </section>
 
-  <h2>What went wrong</h2>
-  <ul>
-    <li><b>We lost app logins.</b> Our first restore used an unencrypted backup, which doesn't carry saved passwords. Restores now leave them alone.</li>
-    <li><b>WhatsApp opened to a black screen.</b> Old files left on the phone corrupted the new database. Fixed in v0.1.1.</li>
-    <li><b>Chats opened empty.</b> The messages were there, but we left a few fields blank that WhatsApp uses to filter, so it hid them. Fixed.</li>
-  </ul>
-  <p>Details are in the <a href="notes.html">technical notes</a>.</p>
+  <section>
+    <h2>What went wrong along the way</h2>
+    <ol class="timeline">
+      <li><span class="n">Restore 1</span><p><b>Logins lost.</b> We restored system settings from an unencrypted backup, which holds no passwords. Restores now leave them alone.</p></li>
+      <li><span class="n">Restore 1</span><p><b>Black screen.</b> Old files left on the phone corrupted the new database. Fixed.</p></li>
+      <li><span class="n">Restore 2</span><p><b>Empty chats.</b> The messages were there, but a few blank fields made WhatsApp hide them. Fixed.</p></li>
+      <li class="ok"><span class="n">Restore 3</span><p><b>History back,</b> to 2018. Photos were placeholders.</p></li>
+      <li class="wait"><span class="n">Restore 4</span><p><b>Media.</b> Photos, voice notes, GIFs, stickers, documents and the videos the Pixel still had. Being checked on the phone now.</p></li>
+    </ol>
+    <p class="sub">The full log is in the <a href="notes.html">technical notes</a>.</p>
+  </section>
 
-  <h2>Next</h2>
-  <ul>
-    <li>Photos and videos (they arrive as placeholders for now)</li>
-    <li>Encrypted iPhone backups</li>
-    <li>iPhone → Android</li>
-    <li>Maybe a proper Mac app</li>
-  </ul>
+  <section>
+    <h2>Next</h2>
+    <div class="next"><span>Encrypted iPhone backups</span><span>iPhone → Android</span><span>Maybe a proper Mac app</span></div>
+    <p class="sub">Pull requests welcome on <a href="https://github.com/abutlabs/chatferry">GitHub</a>.</p>
+  </section>
 
-  <footer>Not affiliated with WhatsApp or Meta. MIT license, no warranty.</footer>
 </main>
+
+<footer class="foot">Not affiliated with WhatsApp or Meta. MIT license, no warranty. Built by abutlabs with Claude.</footer>
 </body>
 </html>

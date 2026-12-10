@@ -14,7 +14,7 @@ iPhone ──USB backup──▶ backup folder ──copy──▶ ChatStorage.s
 
 > ⚠️ **chatferry is an experimental starting point, not a guide or a supported product.** It restores your iPhone from a modified backup. Run incorrectly, or after WhatsApp or iOS change their formats, **it can fail completely or lose data.** Keep your own backups of both phones. No warranty, no support: see the [MIT license](LICENSE).
 >
-> **Status: v0.1, early.** Text, group chats, locations, contacts and starred messages are converted. Photos, videos and voice notes go in as labelled text placeholders by default. Carrying the media files themselves is experimental (`--media`). **Keep your Android backup until you've checked the iPhone.**
+> **Status: v0.2, early.** Text, group chats, locations, contacts and starred messages are converted, with photos, videos and voice notes as labelled placeholders. `chatferry media` then attaches the media files themselves to a phone that already has the converted text (experimental). **Keep your Android backup until you've checked the iPhone.**
 >
 > *Not affiliated with WhatsApp or Meta.*
 
@@ -42,6 +42,7 @@ chatferry inspect ./msgstore.db              # counts only, never message text
 chatferry backup ./iphone-backup             # full, unencrypted iPhone backup (also your undo)
 chatferry convert ./msgstore.db ./iphone-backup/<UDID> ./converted [--media ./wa/WhatsApp]
 chatferry verify ./converted/<UDID>
+chatferry media ./msgstore.db ./wa/WhatsApp ./iphone-backup-after/<UDID> ./with-media   # optional second pass: real photos, voice notes, videos
 chatferry restore ./converted                # replaces the iPhone's data; type RESTORE to confirm
 ```
 

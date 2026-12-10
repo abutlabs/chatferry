@@ -18,3 +18,82 @@ li { margin: 4px 0; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
+
+/* ---- home page ---- */
+body.home { font-family: ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif; font-size: 17px; }
+.home main { max-width: 860px; padding-top: 40px; }
+.hero { background: radial-gradient(1200px 500px at 80% -10%, #1f5f73 0%, transparent 60%), linear-gradient(160deg, #0b1f29 0%, #0f2d38 55%, #123c45 100%); color: #eef5f3; padding: 0 22px 40px; }
+.hero a { color: #eef5f3; }
+.top { max-width: 1040px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 20px 0; font-size: 15px; }
+.logo { font-weight: 700; letter-spacing: -0.01em; font-size: 18px; }
+.links a { margin-left: 22px; text-decoration: none; opacity: .85; }
+.links a:hover { opacity: 1; text-decoration: underline; }
+.hero-grid { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; padding: 36px 0 20px; }
+.kicker { text-transform: uppercase; letter-spacing: .14em; font-size: 12px; color: #8fd3bf; margin: 0 0 14px; font-weight: 600; }
+.hero h1 { font: 700 clamp(34px, 5vw, 54px)/1.05 ui-serif, "Iowan Old Style", Charter, Georgia, serif; letter-spacing: -0.025em; margin: 0 0 18px; }
+.lede { font-size: 19px; line-height: 1.55; color: #c8dcd7; max-width: 34em; margin: 0 0 26px; }
+.btn { display: inline-block; background: #3fd0a4; color: #062019 !important; text-decoration: none; font-weight: 650; padding: 12px 20px; border-radius: 999px; margin: 0 10px 10px 0; transition: transform .15s; }
+.btn:hover { transform: translateY(-1px); }
+.btn.ghost { background: transparent; color: #eef5f3 !important; box-shadow: inset 0 0 0 1.5px #ffffff55; }
+.crossing { width: 100%; height: auto; }
+.crossing .phone { fill: #e9f1ef; }
+.crossing .screen { fill: #16323c; }
+.crossing .x { fill: #ff7b6b; font: 700 30px sans-serif; text-anchor: middle; }
+.crossing .plabel { fill: #9fb8b2; font: 600 11px sans-serif; text-anchor: middle; }
+.crossing .bubble { fill: #3a5b64; }
+.crossing .bubble.me { fill: #3fd0a4; }
+.crossing .bubble.photo { fill: #e0b85c; }
+.crossing .wave { fill: none; stroke: #9be3cf55; stroke-width: 2; }
+.crossing .w2 { stroke: #9be3cf33; }
+.crossing .hull { fill: #f2f2ec; }
+.crossing .cabin { fill: #ff7b6b; }
+.crossing .cargo { fill: #f2f2ec; }
+.crossing .stack { fill: #f2f2ec; }
+.crossing .ferry { animation: sail 7s ease-in-out infinite alternate; }
+@keyframes sail { from { transform: translate(-46px, 0); } 50% { transform: translate(0, -3px); } to { transform: translate(46px, 0); } }
+@media (prefers-reduced-motion: reduce) { .crossing .ferry { animation: none; } }
+.stats { max-width: 1040px; margin: 26px auto 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #ffffff22; padding-top: 24px; gap: 16px; }
+.stats b { display: block; font: 700 32px/1.1 ui-serif, "Iowan Old Style", Georgia, serif; color: #fff; }
+.stats span { font-size: 13px; color: #9fb8b2; }
+.warning { border-left: 5px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 14px 18px; border-radius: 6px; font-size: 16px; }
+.warning strong { color: var(--warn); }
+.home section { margin-top: 64px; }
+.home h2 { font: 700 32px/1.15 ui-serif, "Iowan Old Style", Georgia, serif; letter-spacing: -0.02em; margin: 0 0 8px; }
+.home h3 { font-size: 18px; margin: 0 0 6px; }
+.sub { color: var(--muted); margin-top: 4px; }
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; }
+.card { border-radius: 16px; padding: 18px 22px; border: 1px solid var(--line); }
+.card ul { padding-left: 18px; margin: 0; }
+.card li { margin: 8px 0; }
+.card.bad { background: color-mix(in srgb, #d0533f 7%, transparent); }
+.card.good { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.tag { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; font-weight: 700; margin: 0 0 6px; color: var(--muted); }
+blockquote { margin: 28px 0 0; padding: 4px 0 4px 22px; border-left: 3px solid var(--accent); font: italic 22px/1.45 ui-serif, "Iowan Old Style", Georgia, serif; }
+.need { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 8px; }
+.need b { margin-right: 6px; }
+.need span { background: var(--code); border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+.steps { list-style: none; counter-reset: s; padding: 0; margin: 28px 0 0; }
+.steps li { counter-increment: s; position: relative; padding: 0 0 26px 64px; margin: 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: -4px; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; }
+.steps li::after { content: ""; position: absolute; left: 20px; top: 42px; bottom: 4px; width: 2px; background: var(--line); }
+.steps li:last-child::after { display: none; }
+.steps p { margin: 4px 0; color: var(--muted); }
+.after { margin-top: 18px; border-radius: 16px; padding: 18px 22px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.checks { list-style: none; padding: 0; margin: 8px 0 0; }
+.checks li { padding-left: 30px; position: relative; margin: 10px 0; }
+.checks li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 800; }
+.timeline { list-style: none; padding: 0; margin: 22px 0 0; }
+.timeline li { display: grid; grid-template-columns: 110px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.timeline .n { font-size: 13px; font-weight: 700; color: #c0533f; padding-top: 3px; }
+.timeline li.ok .n { color: var(--accent); }
+.timeline p { margin: 0; }
+.next { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.next span { border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px 16px; }
+.foot { text-align: center; color: var(--muted); font-size: 13px; padding: 30px 22px 50px; font-family: ui-sans-serif, -apple-system, system-ui, sans-serif; }
+@media (max-width: 760px) {
+  .hero-grid, .vs { grid-template-columns: 1fr; }
+  .crossing { max-width: 360px; margin: 0 auto; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .links a { margin-left: 14px; }
+}
+.timeline li.wait .n { color: var(--warn); }
