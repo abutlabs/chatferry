@@ -136,3 +136,79 @@ def add_media(src_backup: Path, out_root: Path, msgstore: Path, media_roots: lis
     except Exception:
         shutil.rmtree(dst, ignore_errors=True)
         raise
+
+
+def _db_health(content: Path, wal: Path | None, work: Path) -> tuple[str, Path | None]:
+    """('ok'|'broken'|'unknown', merged copy). Custom FTS tokenizers we can't load count as unknown."""
+    for f in work.iterdir():
+        f.unlink()
+    tmp = work / "db"
+    shutil.copyfile(content, tmp)
+    if wal is not None and wal.exists() and wal.stat().st_size > 0:
+        shutil.copyfile(wal, work / "db-wal")
+    try:
+        con = sqlite3.connect(tmp)
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        r = con.execute("PRAGMA quick_check").fetchone()[0]
+        con.close()
+        return ("ok" if r == "ok" else "broken"), tmp
+    except sqlite3.DatabaseError as e:
+        msg = str(e)
+        if "tokenizer" in msg or "no such module" in msg or "collation" in msg:
+            return "unknown", tmp
+        return "broken", tmp
+
+
+def heal(src_backup: Path, reference_backup: Path, out_root: Path, log: Log = print) -> dict:
+    """Repair app databases that earlier restores damaged: each broken SQLite database in an app
+    domain is replaced by the healthy copy from an older backup of the same phone, then every
+    app database is sealed. Works on a copy. Data written to those databases after the reference
+    backup was taken is lost; everything else (WhatsApp included) is kept."""
+    src = Path(src_backup)
+    dst = Path(out_root) / src.name
+    iosbackup.clone(src, dst)
+    work = Path(tempfile.mkdtemp(prefix="chatferry-heal-"))
+    try:
+        b = iosbackup.Backup(dst, writable=True)
+        ref = iosbackup.Backup(Path(reference_backup))
+        empty = work.parent / (work.name + ".empty")
+        empty.write_bytes(b"")
+        healed, broken = [], []
+        rows = b.db.execute("SELECT domain, relativePath FROM Files WHERE flags=1 AND domain LIKE 'AppDomain%' "
+                            "AND relativePath NOT LIKE '%-wal' AND relativePath NOT LIKE '%-shm'").fetchall()
+        for domain, rel in rows:
+            c = b.content_path(domain, rel)
+            if not c.exists() or c.stat().st_size < 100:
+                continue
+            with open(c, "rb") as fh:
+                if fh.read(16) != b"SQLite format 3\x00":
+                    continue
+            wal = b.content_path(domain, rel + "-wal") if b.exists(domain, rel + "-wal") else None
+            state, _ = _db_health(c, wal, work)
+            if state != "broken":
+                continue
+            name = f"{domain.split('-', 1)[-1]}/{rel}"
+            if ref.exists(domain, rel):
+                rwal = ref.content_path(domain, rel + "-wal") if ref.exists(domain, rel + "-wal") else None
+                rstate, merged = _db_health(ref.content_path(domain, rel), rwal, work)
+                if rstate == "ok":
+                    b.replace(domain, rel, merged)
+                    if b.exists(domain, rel + "-wal"):
+                        b.replace(domain, rel + "-wal", empty)
+                    healed.append(name)
+                    continue
+            broken.append(name)
+        empty.unlink()
+        log(f"  healed {len(healed)} databases from the older backup; {len(broken)} broken with no healthy copy")
+        log(f"  {b.seal_databases()} app databases sealed")
+        b.commit()
+        checks = verify.check(dst)
+        if not all(o for _, o, _ in checks):
+            raise RuntimeError("verification failed: " + "; ".join(n for n, o, _ in checks if not o))
+        return {"healed": healed, "still_broken": broken, "backup": str(dst),
+                "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks]}
+    except Exception:
+        shutil.rmtree(dst, ignore_errors=True)
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

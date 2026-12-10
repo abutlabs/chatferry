@@ -83,7 +83,7 @@ def check(backup_dir: Path, store_copy: Path | None = None,
     from .chatstorage import ZERO_MSG_COLS
     have = {r[1] for r in con.execute("PRAGMA table_info(ZWAMESSAGE)")}
     nulls = {c: con.execute(f"SELECT count(*) FROM ZWAMESSAGE WHERE {c} IS NULL").fetchone()[0]
-             for c in ZERO_MSG_COLS if c in have}
+             for c in ZERO_MSG_COLS if c in have and c != "ZSTARRED"}  # WhatsApp itself leaves ZSTARRED empty
     nulls = {c: n for c, n in nulls.items() if n}
     ok("no message has a field WhatsApp filters on left empty", not nulls, ", ".join(nulls))
     low = con.execute("SELECT count(*) FROM ZWACHATSESSION s WHERE ZMESSAGECOUNTER <= "
