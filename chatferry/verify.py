@@ -7,7 +7,22 @@ from pathlib import Path
 from .iosbackup import WHATSAPP_DOMAIN, Backup
 
 
-def check(backup_dir: Path, store_copy: Path | None = None) -> list[tuple[str, bool, str]]:
+def _sizes(b: Backup) -> dict[str, tuple]:
+    out = {}
+    for rel, flags in b.list(WHATSAPP_DOMAIN):
+        if flags != 1:
+            continue
+        _, _, blob = b.record(WHATSAPP_DOMAIN, rel)
+        _, _, top = Backup._load(blob)
+        p = b.content_path(WHATSAPP_DOMAIN, rel)
+        out[rel] = (top.get("Size"), p.stat().st_size if p.exists() else None)
+    return out
+
+
+def check(backup_dir: Path, store_copy: Path | None = None,
+          original: Path | None = None) -> list[tuple[str, bool, str]]:
+    """If `original` is given, size mismatches that already exist there (iOS records the size of
+    some live databases before it finishes writing them) are not counted as our errors."""
     results = []
 
     def ok(name, cond, detail=""):
@@ -16,18 +31,14 @@ def check(backup_dir: Path, store_copy: Path | None = None) -> list[tuple[str, b
     b = Backup(backup_dir)
     integrity = b.db.execute("PRAGMA integrity_check").fetchone()[0]
     ok("Manifest.db integrity", integrity == "ok", integrity)
-    bad = 0
-    total = 0
-    for rel, flags in b.list(WHATSAPP_DOMAIN):
-        if flags != 1:
-            continue
-        total += 1
-        fid, _, blob = b.record(WHATSAPP_DOMAIN, rel)
-        _, _, top = Backup._load(blob)
-        p = b.content_path(WHATSAPP_DOMAIN, rel)
-        if not p.exists() or p.stat().st_size != top.get("Size"):
-            bad += 1
-    ok("WhatsApp files match their recorded sizes", bad == 0, f"{total - bad}/{total}")
+    before = {}
+    if original is not None:
+        ob = Backup(original)
+        before = _sizes(ob)
+        ob.close()
+    now = _sizes(b)
+    bad = [rel for rel, (rec, disk) in now.items() if rec != disk and before.get(rel) != (rec, disk)]
+    ok("files chatferry wrote match their recorded sizes", not bad, f"{len(now) - len(bad)}/{len(now)}")
 
     path = store_copy
     if path is None:

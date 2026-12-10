@@ -65,6 +65,26 @@ class JidResolver:
             return f"{user}@{server}"
         return None
 
+    def _plain(self, row_id):
+        t = self.raw.get(row_id)
+        if not t:
+            return None
+        user, server, raw = t
+        raw = raw or (f"{user}@{server}" if user and server else None)
+        if raw and "@" in raw:
+            u, s = raw.split("@", 1)
+            return f"{u.split(':', 1)[0]}@{s}"
+        return raw
+
+    def aliases(self) -> dict[str, str]:
+        out = {}
+        for lid, phone in self.lid_to_phone.items():
+            a, b = self._plain(lid), self._plain(phone)
+            if a and b and a.endswith("@lid") and b.endswith("@s.whatsapp.net"):
+                out[a] = b
+                out[b] = a
+        return out
+
     def server(self, row_id) -> str | None:
         t = self.raw.get(self.lid_to_phone.get(row_id, row_id))
         return t[1] if t else None
@@ -183,7 +203,7 @@ def read(path: Path) -> M.Export:
         else:
             skipped["chat with no importable messages"] += 1
     con.close()
-    return M.Export(me_jid=me, chats=out, skipped=dict(skipped))
+    return M.Export(me_jid=me, chats=out, skipped=dict(skipped), aliases=jids.aliases())
 
 
 def summary(exp: M.Export) -> dict:

@@ -40,7 +40,7 @@ def convert(msgstore: Path, src_backup: Path, out_root: Path, whatsapp_root: Pat
         mw = MediaWriter(b, whatsapp_root) if (with_media and whatsapp_root) else None
         stats = Counter()
         for i, chat in enumerate(exp.chats, 1):
-            stats.update(store.add_chat(chat, exp.me_jid, mw))
+            stats.update(store.add_chat(chat, exp.me_jid, mw, exp.aliases))
             if i % 50 == 0 or i == len(exp.chats):
                 log(f"  chats {i}/{len(exp.chats)}, messages added so far {stats['messages_added']}")
         store.finish()
@@ -53,7 +53,7 @@ def convert(msgstore: Path, src_backup: Path, out_root: Path, whatsapp_root: Pat
                 b.replace(iosbackup.WHATSAPP_DOMAIN, "ChatStorage.sqlite" + side, empty)
         b.commit()
         log("Verifying the result independently…")
-        checks = verify.check(dst)
+        checks = verify.check(dst, original=src)
         report = {"stats": dict(stats), "skipped": exp.skipped,
                   "media_files": (mw.added_files if mw else 0), "media_missing": (mw.missing if mw else 0),
                   "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks],

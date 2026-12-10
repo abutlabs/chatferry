@@ -79,6 +79,11 @@ class Store:
                 if v is not None:
                     d[col] = v
             out[mine] = d
+        # A fresh install may have only messages you sent; reuse those values for the other direction.
+        for a, b in ((False, True), (True, False)):
+            for col in ("ZSPOTLIGHTSTATUS", "ZDATAITEMVERSION"):
+                if col not in out[a] and col in out[b]:
+                    out[a][col] = out[b][col]
         return out
 
     def _learn_session_defaults(self):
@@ -113,17 +118,24 @@ class Store:
                              f"WHERE Z_PK=?", [*values.values(), pk])
 
     # ---------- chats ----------
-    def session_for(self, chat: M.Chat) -> tuple[int, bool]:
-        row = self.con.execute("SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID=?", (chat.jid,)).fetchone()
-        if row:
-            return row[0], False
+    def session_for(self, chat: M.Chat, aliases: dict | None = None) -> tuple[int, bool]:
+        for jid in (chat.jid, (aliases or {}).get(chat.jid)):
+            if not jid:
+                continue
+            row = self.con.execute("SELECT Z_PK FROM ZWACHATSESSION WHERE ZCONTACTJID=?", (jid,)).fetchone()
+            if row:
+                return row[0], False
         kind = 1 if chat.is_group else 0
         first = chat.messages[0].timestamp_ms if chat.messages else None
+        alt = (aliases or {}).get(chat.jid)
+        phone = next((j for j in (chat.jid, alt) if j and j.endswith("@s.whatsapp.net")), None)
         name = chat.subject if chat.is_group else None
         if not name:
-            name = "+" + chat.jid.split("@")[0] if chat.jid.endswith("@s.whatsapp.net") else chat.jid.split("@")[0]
+            name = "+" + phone.split("@")[0] if phone else chat.jid.split("@")[0]
+        # WhatsApp for iOS (2026) files one-to-one chats under the hidden-number id when there is one.
+        jid = alt if (not chat.is_group and alt and alt.endswith("@lid")) else chat.jid
         pk = self._insert("ZWACHATSESSION", "WAChatSession", {
-            "ZCONTACTJID": chat.jid, "ZPARTNERNAME": name, "ZSESSIONTYPE": kind,
+            "ZCONTACTJID": jid, "ZPARTNERNAME": name, "ZSESSIONTYPE": kind,
             "ZARCHIVED": int(chat.archived), "ZHIDDEN": 0, "ZUNREADCOUNT": 0, "ZREMOVED": 0,
             "ZMESSAGECOUNTER": 0, **self.session_defaults[kind],
         })
@@ -135,25 +147,35 @@ class Store:
             self._set("ZWACHATSESSION", pk, {"ZGROUPINFO": gi})
         return pk, True
 
-    def member_for(self, session_pk: int, jid: str, active: bool, admin: bool = False) -> int:
-        row = self.con.execute("SELECT Z_PK FROM ZWAGROUPMEMBER WHERE ZCHATSESSION=? AND ZMEMBERJID=?",
-                               (session_pk, jid)).fetchone()
-        if row:
-            return row[0]
+    def member_for(self, session_pk: int, jid: str, active: bool, admin: bool = False,
+                   aliases: dict | None = None) -> int:
+        alt = (aliases or {}).get(jid)
+        for j in (jid, alt):
+            if not j:
+                continue
+            row = self.con.execute("SELECT Z_PK FROM ZWAGROUPMEMBER WHERE ZCHATSESSION=? AND ZMEMBERJID=?",
+                                   (session_pk, j)).fetchone()
+            if row:
+                return row[0]
+        # WhatsApp for iOS (2026) records group members by their hidden-number id when one exists.
+        if alt and alt.endswith("@lid"):
+            jid = alt
         return self._insert("ZWAGROUPMEMBER", "WAGroupMember", {
             "ZCHATSESSION": session_pk, "ZMEMBERJID": jid, "ZISACTIVE": int(active), "ZISADMIN": int(admin)})
 
     # ---------- messages ----------
-    def add_chat(self, chat: M.Chat, me_jid: str | None, media_writer=None) -> Counter:
+    def add_chat(self, chat: M.Chat, me_jid: str | None, media_writer=None, aliases: dict | None = None) -> Counter:
         stats = Counter()
-        spk, created = self.session_for(chat)
+        spk, created = self.session_for(chat, aliases)
+        chat_jid = self.con.execute("SELECT ZCONTACTJID FROM ZWACHATSESSION WHERE Z_PK=?", (spk,)).fetchone()[0]
         stats["chats_created" if created else "chats_merged"] += 1
         existing = {r[0] for r in self.con.execute(
             "SELECT ZSTANZAID FROM ZWAMESSAGE WHERE ZCHATSESSION=? AND ZSTANZAID IS NOT NULL", (spk,))}
         members = {}
-        if chat.is_group:
+        if chat.is_group and created:
+            # Only for groups the iPhone doesn't know; synced groups already have the real member list.
             for jid, admin in chat.participants:
-                members[jid] = self.member_for(spk, jid, True, admin)
+                members[jid] = self.member_for(spk, jid, True, admin, aliases)
         for m in chat.messages:
             if m.key_id in existing:
                 stats["already_present"] += 1
@@ -163,7 +185,7 @@ class Store:
             if chat.is_group and not m.from_me and m.sender_jid:
                 gm = members.get(m.sender_jid)
                 if gm is None:
-                    gm = members[m.sender_jid] = self.member_for(spk, m.sender_jid, False)
+                    gm = members[m.sender_jid] = self.member_for(spk, m.sender_jid, False, False, aliases)
             when = apple_time(m.timestamp_ms)
             text, mtype, media_values = m.text, 0, None
             if m.kind != M.TEXT:
@@ -183,7 +205,7 @@ class Store:
                 "ZCHATSESSION": spk, "ZGROUPMEMBER": gm, "ZISFROMME": int(m.from_me),
                 "ZMESSAGEDATE": when, "ZSENTDATE": when, "ZMESSAGETYPE": mtype, "ZSTANZAID": m.key_id,
                 "ZTEXT": text if mtype in (0,) else (m.text or None),
-                "ZFROMJID": None if m.from_me else chat.jid, "ZTOJID": chat.jid if m.from_me else None,
+                "ZFROMJID": None if m.from_me else chat_jid, "ZTOJID": chat_jid if m.from_me else me_jid,
                 "ZSTARRED": int(m.starred), "ZSORT": 0,
             }
             mpk = self._insert("ZWAMESSAGE", "WAMessage", values)

@@ -52,6 +52,8 @@ class Export:
     me_jid: str | None
     chats: list[Chat]
     skipped: dict[str, int] = field(default_factory=dict)   # reason -> count
+    # Other id for the same person: phone jid <-> hidden-number (@lid) jid, both directions.
+    aliases: dict[str, str] = field(default_factory=dict)
 
     @property
     def message_count(self) -> int:
