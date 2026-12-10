@@ -97,3 +97,5 @@ blockquote { margin: 28px 0 0; padding: 4px 0 4px 22px; border-left: 3px solid v
   .links a { margin-left: 14px; }
 }
 .timeline li.wait .n { color: var(--warn); }
+.tested { margin-top: 14px; font-size: 15px; }
+.tested th { width: 190px; color: var(--muted); font-weight: 600; }

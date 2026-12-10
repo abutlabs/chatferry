@@ -65,6 +65,16 @@ ContactsV2.sqlite is corrupted. SQLite error code:11, 'database disk image is ma
   <p>Also, <code>ZMESSAGECOUNTER</code> is the <i>next</i> sort index, so it must be max(<code>ZSORT</code>)+1. Ours was one short, and new messages collided with old ones. The last message also needs <code>ZLASTSESSION</code> pointing back at its chat.</p>
   <p>Fix: <code>chatstorage.normalize()</code>, plus a <code>chatferry repair</code> command that applies it to a backup of a phone that already has converted chats. <code>verify</code> checks both.</p>
 
+  <h2>Tested with</h2>
+  <table>
+    <tr><td>Android phone</td><td>Pixel 8 Pro, Android 17</td></tr>
+    <tr><td>WhatsApp on Android</td><td>2.26.47.82 (crypt15 end-to-end encrypted backup)</td></tr>
+    <tr><td>iPhone</td><td>iPhone 15, iOS 27.2.1 (24B156)</td></tr>
+    <tr><td>WhatsApp on iPhone</td><td>2.26.48.74</td></tr>
+    <tr><td>Mac</td><td>M1 Pro, macOS 26.7.3</td></tr>
+    <tr><td>Tools</td><td>Python 3.12.11, pymobiledevice3 11.74.0, cryptography 51.0.1, adb 1.0.41 (platform-tools 37.0.3), ffmpeg 8.0.1</td></tr>
+  </table>
+
   <h2>Reference run</h2>
   <table>
     <tr><td>Android messages</td><td>342,102 rows → 294,922 imported, 1,081 chats</td></tr>

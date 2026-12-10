@@ -18,6 +18,19 @@ iPhone ──USB backup──▶ backup folder ──copy──▶ ChatStorage.s
 >
 > *Not affiliated with WhatsApp or Meta.*
 
+## Tested with
+
+This is the only setup chatferry has been tested on (December 2026). WhatsApp changes its database often, so other versions may break it.
+
+| | |
+|---|---|
+| Android phone | Pixel 8 Pro, Android 17 |
+| WhatsApp on Android | 2.26.47.82 (crypt15 end-to-end encrypted backup) |
+| iPhone | iPhone 15, iOS 27.2.1 (24B156) |
+| WhatsApp on iPhone | 2.26.48.74 |
+| Mac | M1 Pro, macOS 26.7.3 |
+| Tools | Python 3.12.11, pymobiledevice3 11.74.0, cryptography 51.0.1, adb 1.0.41 (platform-tools 37.0.3), ffmpeg 8.0.1 |
+
 ## What you need
 
 * A Mac or Linux computer with Python 3.10+, and [`adb`](https://developer.android.com/tools/releases/platform-tools) (macOS: `brew install android-platform-tools`)
