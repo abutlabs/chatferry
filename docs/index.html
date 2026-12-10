@@ -41,10 +41,14 @@ cd chatferry && ./start.sh</code></pre>
     <li>Long-press the WhatsApp icon and tap <b>Prioritize Download</b>.</li>
   </ul>
 
+  <h2>Did it work?</h2>
+  <p>Yes, on the third restore. About 295,000 messages in 1,081 chats, back to 2018, are on the iPhone. Photos and videos show as placeholders for now.</p>
+
   <h2>What went wrong</h2>
   <ul>
     <li><b>We lost app logins.</b> Our first restore used an unencrypted backup, which doesn't carry saved passwords. Restores now leave them alone.</li>
     <li><b>WhatsApp opened to a black screen.</b> Old files left on the phone corrupted the new database. Fixed in v0.1.1.</li>
+    <li><b>Chats opened empty.</b> The messages were there, but we left a few fields blank that WhatsApp uses to filter, so it hid them. Fixed.</li>
   </ul>
   <p>Details are in the <a href="notes.html">technical notes</a>.</p>
 

@@ -60,6 +60,11 @@ ContactsV2.sqlite is corrupted. SQLite error code:11, 'database disk image is ma
   <p>Fix: <code>fix_sizes()</code> corrects every record, and <code>seal_databases()</code> adds empty <code>-wal</code>/<code>-shm</code> files for every WhatsApp database. <code>verify</code> checks both.</p>
   <p><code>transplant_from()</code> drops the converted WhatsApp domains into a backup taken just before restoring, so other apps don't roll back.</p>
 
+  <h3>3. Chats open but empty</h3>
+  <p>All 296k rows were on the phone (read back over USB), but chats showed nothing. Native rows always have these as 0, never NULL: <code>ZMESSAGEERRORSTATUS</code>, <code>ZDOCID</code>, <code>ZENCRETRYCOUNT</code>, <code>ZCHILDMESSAGES*COUNT</code>, <code>ZFILTEREDRECIPIENTCOUNT</code>, <code>ZGROUPEVENTTYPE</code>. WhatsApp's fetch predicates compare them, and SQL NULL never matches.</p>
+  <p>Also, <code>ZMESSAGECOUNTER</code> is the <i>next</i> sort index, so it must be max(<code>ZSORT</code>)+1. Ours was one short, and new messages collided with old ones. The last message also needs <code>ZLASTSESSION</code> pointing back at its chat.</p>
+  <p>Fix: <code>chatstorage.normalize()</code>, plus a <code>chatferry repair</code> command that applies it to a backup of a phone that already has converted chats. <code>verify</code> checks both.</p>
+
   <h2>Reference run</h2>
   <table>
     <tr><td>Android messages</td><td>342,102 rows → 294,922 imported, 1,081 chats</td></tr>
